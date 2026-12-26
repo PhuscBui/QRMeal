@@ -90,18 +90,27 @@ export const removeTokensFromLocalStorage = () => {
   }
 }
 
-export const checkAndRefreshToken = async (param?: { onError?: () => void; onSuccess?: () => void }) => {
+export const checkAndRefreshToken = async (param?: {
+  onError?: () => void
+  onSuccess?: () => void
+  force?: boolean
+}) => {
   const access_token = getAccessTokenFromLocalStorage()
   const refresh_token = getRefreshTokenFromLocalStorage()
   // Chưa đăng nhập thì cũng không cho chạy
-  if (!access_token || !refresh_token) return
-  const decodedAccessToken = decodeToken(access_token)
+  if (!refresh_token) {
+    if (param?.force && param?.onError) {
+      param.onError()
+    }
+    return
+  }
+  const decodedAccessToken = access_token ? decodeToken(access_token) : null
   const decodedRefreshToken = decodeToken(refresh_token)
   // Thời điểm hết hạn của token là tính theo epoch time (s)
   // Dùng cú pháp new Date().getTime() thì nó sẽ trả về epoch time (ms)
   const now = Math.round(new Date().getTime() / 1000)
-  // trường hợp refresh token hết hạn thì cho logout
-  if (decodedRefreshToken.exp <= now) {
+  // trường hợp refresh token không hợp lệ hoặc hết hạn thì cho logout
+  if (!decodedRefreshToken || decodedRefreshToken.exp <= now) {
     removeTokensFromLocalStorage()
     return param?.onError && param.onError()
   }
@@ -109,7 +118,12 @@ export const checkAndRefreshToken = async (param?: { onError?: () => void; onSuc
   // thì kiểm tra còn 1/3 thời gian (3s) thì sẽ cho refresh token lại
   // Thời gian còn lại sẽ tính dựa trên công thức: decodedAccessToken.exp - now
   // Thời gian hết hạn của access token dựa trên công thức: decodedAccessToken.exp - decodedAccessToken.iat
-  if (decodedAccessToken.exp - now < (decodedAccessToken.exp - decodedAccessToken.iat) / 3) {
+  if (
+    param?.force ||
+    !access_token ||
+    !decodedAccessToken ||
+    decodedAccessToken.exp - now < (decodedAccessToken.exp - decodedAccessToken.iat) / 3
+  ) {
     // Gọi API refresh token
     try {
       const role = decodedRefreshToken.role
@@ -177,8 +191,14 @@ export const getTableLink = ({ token, tableNumber }: { token: string; tableNumbe
   return envConfig.NEXT_PUBLIC_URL + '/tables/' + tableNumber + '?token=' + token
 }
 
-export const decodeToken = (token: string) => {
-  return jwt.decode(token) as TokenPayload
+export const decodeToken = (token: string): TokenPayload | null => {
+  try {
+    const decoded = jwt.decode(token)
+    if (!decoded || typeof decoded !== 'object') return null
+    return decoded as TokenPayload
+  } catch {
+    return null
+  }
 }
 
 export function removeAccents(str: string) {

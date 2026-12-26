@@ -10,16 +10,23 @@ import {
   listChatSessionsController,
   testGPTController
 } from '~/controllers/chat.controller'
+import { isAdminValidator, isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator, optionalAccessTokenValidator } from '~/middlewares/auth.middlewares'
+import { aiRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { wrapRequestHandler } from '~/utils/handlers'
 
 const chatRouter = Router()
 
-// Staff list sessions (requires auth)
-chatRouter.get('/sessions', accessTokenValidator, wrapRequestHandler(listChatSessionsController))
+// Staff list sessions (requires staff auth)
+chatRouter.get('/sessions', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(listChatSessionsController))
 
-// Create session - optional auth (allows anonymous users)
-chatRouter.post('/sessions', optionalAccessTokenValidator, wrapRequestHandler(createChatSessionController))
+// Create session - optional auth (allows anonymous users, rate-limited)
+chatRouter.post(
+  '/sessions',
+  aiRateLimiter,
+  optionalAccessTokenValidator,
+  wrapRequestHandler(createChatSessionController)
+)
 
 // Guest get or create current session (requires auth)
 chatRouter.get('/sessions/me', accessTokenValidator, wrapRequestHandler(getOrCreateGuestSessionController))
@@ -27,13 +34,13 @@ chatRouter.get('/sessions/me', accessTokenValidator, wrapRequestHandler(getOrCre
 // Customer get or create current session (requires auth)
 chatRouter.get('/sessions/me/customer', accessTokenValidator, wrapRequestHandler(getOrCreateCustomerSessionController))
 
-// Anonymous get or create session (no auth required)
-chatRouter.post('/sessions/anonymous', wrapRequestHandler(getOrCreateAnonymousSessionController))
+// Anonymous get or create session (no auth required, rate-limited)
+chatRouter.post('/sessions/anonymous', aiRateLimiter, wrapRequestHandler(getOrCreateAnonymousSessionController))
 
-// End session (requires auth)
+// End session (requires auth + ownership/staff check in controller)
 chatRouter.post('/sessions/:sessionId/end', accessTokenValidator, wrapRequestHandler(endChatSessionController))
 
-// Messages - optional auth (allows anonymous users to read/send if they have sessionId)
+// Messages - optional auth (allows anonymous users for anonymous-only sessions)
 chatRouter.get(
   '/sessions/:sessionId/messages',
   optionalAccessTokenValidator,
@@ -41,11 +48,18 @@ chatRouter.get(
 )
 chatRouter.post(
   '/sessions/:sessionId/messages',
+  aiRateLimiter,
   optionalAccessTokenValidator,
   wrapRequestHandler(addChatMessageController)
 )
 
-// Debug endpoint để test GPT
-chatRouter.post('/test-gpt', wrapRequestHandler(testGPTController))
+// Debug endpoint for testing GPT (Admin only, disabled in production)
+chatRouter.post(
+  '/test-gpt',
+  accessTokenValidator,
+  isAdminValidator,
+  aiRateLimiter,
+  wrapRequestHandler(testGPTController)
+)
 
 export default chatRouter

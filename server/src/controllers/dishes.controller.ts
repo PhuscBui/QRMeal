@@ -73,16 +73,67 @@ export const deleteDishController = async (req: Request<DeleteDishParam>, res: R
   })
 }
 
+const isSafePublicHttpUrl = (rawUrl: string): boolean => {
+  try {
+    const parsed = new URL(rawUrl)
+    if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') return false
+    const host = parsed.hostname.toLowerCase()
+    if (
+      host === 'localhost' ||
+      host === '::1' ||
+      host === '[::1]' ||
+      host === '0.0.0.0' ||
+      host.startsWith('127.') ||
+      host.startsWith('10.') ||
+      host.startsWith('192.168.') ||
+      host.startsWith('169.254.') ||
+      /^172\.(1[6-9]|2\d|3[01])\./.test(host)
+    ) {
+      return false
+    }
+    return true
+  } catch {
+    return false
+  }
+}
+
 export const imageSearchController = async (
   req: Request<ParamsDictionary, unknown, ImageSearchReqBody>,
   res: Response
 ) => {
   const { image_url, image_base64, maxResults } = req.body
 
+  if (!image_url && !image_base64) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: 'Either image_url or image_base64 is required'
+    })
+    return
+  }
+
+  if (image_url !== undefined) {
+    if (typeof image_url !== 'string' || !isSafePublicHttpUrl(image_url)) {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Invalid image_url'
+      })
+      return
+    }
+  }
+
+  if (image_base64 !== undefined) {
+    if (typeof image_base64 !== 'string' || image_base64.length === 0 || image_base64.length > 7_000_000) {
+      res.status(HTTP_STATUS.BAD_REQUEST).json({
+        message: 'Invalid image_base64 payload'
+      })
+      return
+    }
+  }
+
+  const safeMaxResults = Math.min(Math.max(Number(maxResults) || 10, 1), 20)
+
   const result = await dishesService.searchDishByImage({
     image_url,
     image_base64,
-    maxResults
+    maxResults: safeMaxResults
   })
 
   res.json({

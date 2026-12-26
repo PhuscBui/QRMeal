@@ -65,7 +65,7 @@ export default function CustomerReservationForm({ setIsReserveOpen }: { setIsRes
 
       const result = await reserveMutation.mutateAsync({
         table_number: data.table_number,
-        token: table.token,
+        token: table.token ?? '',
         customer_id: user._id,
         is_customer: true,
         reservation_time: data.reservation_time,

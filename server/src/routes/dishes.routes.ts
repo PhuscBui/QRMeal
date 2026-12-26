@@ -12,6 +12,7 @@ import { isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import { filterMiddleware } from '~/middlewares/common.middlewares'
 import { createDishValidator, dishIdValidator, updateDishValidator } from '~/middlewares/dishes.middlewares'
+import { aiRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { UpdateDishReqBody } from '~/models/requests/Dishes.request'
 
 import { wrapRequestHandler } from '~/utils/handlers'
@@ -80,7 +81,7 @@ dishesRouter.delete(
   wrapRequestHandler(deleteDishController)
 )
 
-dishesRouter.post('/image-search', wrapRequestHandler(imageSearchController))
+dishesRouter.post('/image-search', aiRateLimiter, wrapRequestHandler(imageSearchController))
 
 dishesRouter.get('/recommendations/me', accessTokenValidator, wrapRequestHandler(getDishRecommendationsForMeController))
 

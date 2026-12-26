@@ -1,7 +1,8 @@
 import { NextFunction, Request, Response } from 'express'
 import { ParamsDictionary } from 'express-serve-static-core'
 import HTTP_STATUS from '~/constants/httpStatus'
-import { SHIFTS_MESSAGES } from '~/constants/messages'
+import { SHIFTS_MESSAGES, USERS_MESSAGES } from '~/constants/messages'
+import { Role } from '~/constants/type'
 import { TokenPayload } from '~/models/requests/Account.request'
 import {
   CreateShiftReqBody,
@@ -68,10 +69,18 @@ export const getShiftsController = async (
 
 export const getShiftByIdController = async (req: Request<GetShiftParam>, res: Response, next: NextFunction) => {
   try {
+    const { account_id, role } = req.decoded_authorization as TokenPayload
     const shift = await shiftsService.getShiftById(req.params.id)
     if (!shift) {
       res.status(HTTP_STATUS.NOT_FOUND).json({
         message: SHIFTS_MESSAGES.SHIFT_NOT_FOUND
+      })
+      return
+    }
+
+    if (role !== Role.Owner && shift.staff_id?.toString() !== account_id) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: USERS_MESSAGES.UNAUTHORIZED
       })
       return
     }

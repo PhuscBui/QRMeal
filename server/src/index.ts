@@ -43,9 +43,13 @@ const start = async () => {
 }
 
 start()
+const allowedOrigins = envConfig.clientUrl
+  ? envConfig.clientUrl.split(',').map((u) => u.trim()).filter(Boolean)
+  : ['http://localhost:3000']
+
 app.use(
   cors({
-    origin: 'http://localhost:3000',
+    origin: allowedOrigins,
     credentials: true
   })
 )
@@ -61,7 +65,6 @@ app.use((req, res, next) => {
 app.use(express.json({ limit: '10mb' }))
 app.use(express.urlencoded({ limit: '10mb', extended: true }))
 
-app.use(express.json())
 app.use('/auth', authRouter)
 app.use('/accounts', accountsRouter)
 app.use('/dishes', dishesRouter)

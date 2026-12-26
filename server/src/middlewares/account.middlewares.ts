@@ -7,7 +7,7 @@ import { Role } from '~/constants/type'
 import { ErrorWithStatus } from '~/models/Error'
 import { TokenPayload } from '~/models/requests/Account.request'
 import databaseService from '~/services/databases.service'
-import { hashPassword } from '~/utils/crypto'
+import { verifyPassword } from '~/utils/crypto'
 import { validate } from '~/utils/validation'
 
 const passwordSchema: ParamSchema = {
@@ -154,29 +154,49 @@ export const updateEmployeeValidator = validate(
 )
 
 export const isAdminValidator = async (req: Request, res: Response, next: NextFunction) => {
-  const { account_id } = req.decoded_authorization as TokenPayload
-  const user = await databaseService.accounts.findOne({ _id: new ObjectId(account_id) })
-  if (!user || user.role !== Role.Owner) {
-    res.status(HTTP_STATUS.FORBIDDEN).json({
-      message: USERS_MESSAGES.UNAUTHORIZED
-    })
-    return
-  }
+  try {
+    const account_id = req.decoded_authorization?.account_id
+    if (!account_id || !ObjectId.isValid(account_id)) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: USERS_MESSAGES.UNAUTHORIZED
+      })
+      return
+    }
+    const user = await databaseService.accounts.findOne({ _id: new ObjectId(account_id) })
+    if (!user || user.role !== Role.Owner) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: USERS_MESSAGES.UNAUTHORIZED
+      })
+      return
+    }
 
-  next()
+    next()
+  } catch (error) {
+    next(error)
+  }
 }
 
 export const isEmployeeValidator = async (req: Request, res: Response, next: NextFunction) => {
-  const { account_id } = req.decoded_authorization as TokenPayload
-  const user = await databaseService.accounts.findOne({ _id: new ObjectId(account_id) })
-  if (!user || (user.role !== Role.Employee && user.role !== Role.Owner)) {
-    res.status(HTTP_STATUS.FORBIDDEN).json({
-      message: USERS_MESSAGES.UNAUTHORIZED
-    })
-    return
-  }
+  try {
+    const account_id = req.decoded_authorization?.account_id
+    if (!account_id || !ObjectId.isValid(account_id)) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: USERS_MESSAGES.UNAUTHORIZED
+      })
+      return
+    }
+    const user = await databaseService.accounts.findOne({ _id: new ObjectId(account_id) })
+    if (!user || (user.role !== Role.Employee && user.role !== Role.Owner)) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: USERS_MESSAGES.UNAUTHORIZED
+      })
+      return
+    }
 
-  next()
+    next()
+  } catch (error) {
+    next(error)
+  }
 }
 
 export const updateMeValidator = validate(
@@ -222,8 +242,8 @@ export const changePasswordValidator = validate(
                 status: HTTP_STATUS.NOT_FOUND
               })
             }
-            const isPasswordMatch = hashPassword(value) === user.password
-            if (!isPasswordMatch) {
+            const { isValid } = verifyPassword(value, user.password)
+            if (!isValid) {
               throw new ErrorWithStatus({
                 message: USERS_MESSAGES.PASSWORD_IS_INCORRECT,
                 status: HTTP_STATUS.UNAUTHORIZED

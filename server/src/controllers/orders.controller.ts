@@ -1,8 +1,9 @@
 // controllers/orders.controller.ts - Enhanced version
 import { Request, Response } from 'express'
 import { ParamsDictionary } from 'express-serve-static-core'
+import { ObjectId } from 'mongodb'
 import HTTP_STATUS from '~/constants/httpStatus'
-import { ORDERS_MESSAGE } from '~/constants/messages'
+import { ORDERS_MESSAGE, USERS_MESSAGES } from '~/constants/messages'
 import { ManagerRoom, Role } from '~/constants/type'
 import { TokenPayload } from '~/models/requests/Account.request'
 import {
@@ -15,6 +16,7 @@ import {
   UpdateDeliveryStatusReqBody,
   CreatePaymentLinkReqBody
 } from '~/models/requests/Order.request'
+import databaseService from '~/services/databases.service'
 import ordersService from '~/services/orders.service'
 import paymentsService from '~/services/payments.service'
 import socketService from '~/utils/socket'
@@ -27,6 +29,10 @@ export const createOrderGroupController = async (
 
   if (role === Role.Customer) {
     req.body.customer_id = account_id
+    delete req.body.guest_id
+  } else if (role === Role.Guest) {
+    req.body.guest_id = account_id
+    delete req.body.customer_id
   }
 
   const { socketId, orderGroup, orders } = await ordersService.createOrderGroup(account_id, req.body)
@@ -49,7 +55,18 @@ export const getOrdersController = async (
   req: Request<ParamsDictionary, unknown, unknown, GetOrdersQueryParams>,
   res: Response
 ) => {
-  const orderGroups = await ordersService.getOrders(req.query)
+  const { account_id, role } = req.decoded_authorization as TokenPayload
+  const query: GetOrdersQueryParams = { ...req.query }
+
+  if (role === Role.Customer) {
+    query.customer_id = account_id
+    delete query.guest_id
+  } else if (role === Role.Guest) {
+    query.guest_id = account_id
+    delete query.customer_id
+  }
+
+  const orderGroups = await ordersService.getOrders(query)
   res.status(HTTP_STATUS.OK).json({
     message: ORDERS_MESSAGE.ORDER_GET_SUCCESS,
     result: orderGroups
@@ -57,7 +74,26 @@ export const getOrdersController = async (
 }
 
 export const getOrderGroupDetailController = async (req: Request<OrderGroupParam>, res: Response) => {
+  const { account_id, role } = req.decoded_authorization as TokenPayload
+  if (!ObjectId.isValid(req.params.order_group_id)) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: 'Invalid order group ID'
+    })
+    return
+  }
+
   const orderGroup = await ordersService.getOrderGroupDetail(req.params.order_group_id)
+
+  const isStaff = role === Role.Owner || role === Role.Employee
+  const isOwner =
+    orderGroup.customer_id?.toString() === account_id || orderGroup.guest_id?.toString() === account_id
+
+  if (!isStaff && !isOwner) {
+    res.status(HTTP_STATUS.FORBIDDEN).json({
+      message: USERS_MESSAGES.UNAUTHORIZED
+    })
+    return
+  }
 
   res.status(HTTP_STATUS.OK).json({
     message: ORDERS_MESSAGE.ORDER_GET_SUCCESS,
@@ -198,6 +234,7 @@ export const getPaymentLinkController = async (
 }
 
 export const checkPaymentStatusController = async (req: Request<{ payment_id: string }>, res: Response) => {
+  const { account_id, role } = req.decoded_authorization as TokenPayload
   const { payment_id } = req.params
 
   if (!payment_id) {
@@ -214,6 +251,22 @@ export const checkPaymentStatusController = async (req: Request<{ payment_id: st
       message: 'Payment not found'
     })
     return
+  }
+
+  const isStaff = role === Role.Owner || role === Role.Employee
+  if (!isStaff) {
+    const orderGroups = await databaseService.orderGroups
+      .find({ _id: { $in: payment.order_group_ids } })
+      .toArray()
+    const hasUnauthorized = orderGroups.some(
+      (og) => og.customer_id?.toString() !== account_id && og.guest_id?.toString() !== account_id
+    )
+    if (orderGroups.length === 0 || hasUnauthorized) {
+      res.status(HTTP_STATUS.FORBIDDEN).json({
+        message: 'You do not have permission to access this payment'
+      })
+      return
+    }
   }
 
   res.json({

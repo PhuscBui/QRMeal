@@ -43,6 +43,8 @@ export async function POST(request: Request) {
     return Response.json(payload);
   } catch (error: any) {
     console.log(error);
+    cookieStore.delete("access_token");
+    cookieStore.delete("refresh_token");
     return Response.json(
       {
         message: error.message ?? "Có lỗi xảy ra",

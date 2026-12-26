@@ -129,3 +129,85 @@ export const updateStatusTableValidator = validate(
     ['body']
   )
 )
+
+export const verifyTableTokenValidator = validate(
+  checkSchema(
+    {
+      table_number: {
+        notEmpty: {
+          errorMessage: TABLES_MESSAGES.TABLE_NUMBER_IS_REQUIRED
+        },
+        isInt: {
+          options: { min: 1 },
+          errorMessage: TABLES_MESSAGES.TABLE_NUMBER_MUST_BE_GREATER_THAN_0
+        },
+        toInt: true
+      },
+      token: {
+        notEmpty: {
+          errorMessage: 'Table token is required'
+        },
+        isString: {
+          errorMessage: 'Table token must be a string'
+        },
+        trim: true
+      }
+    },
+    ['body']
+  )
+)
+
+export const publicReserveTableValidator = validate(
+  checkSchema(
+    {
+      table_number: {
+        notEmpty: {
+          errorMessage: TABLES_MESSAGES.TABLE_NUMBER_IS_REQUIRED
+        },
+        isInt: {
+          options: { min: 1 },
+          errorMessage: TABLES_MESSAGES.TABLE_NUMBER_MUST_BE_GREATER_THAN_0
+        },
+        toInt: true
+      },
+      name: {
+        notEmpty: {
+          errorMessage: 'Name is required'
+        },
+        isString: {
+          errorMessage: 'Name must be a string'
+        },
+        isLength: {
+          options: { min: 1, max: 100 },
+          errorMessage: 'Name length must be between 1 and 100'
+        },
+        trim: true
+      },
+      phone: {
+        notEmpty: {
+          errorMessage: 'Phone is required'
+        },
+        isString: {
+          errorMessage: 'Phone must be a string'
+        },
+        isLength: {
+          options: { min: 10, max: 11 },
+          errorMessage: 'Phone length must be between 10 and 11'
+        },
+        trim: true
+      },
+      reservation_time: {
+        notEmpty: {
+          errorMessage: TABLES_MESSAGES.RESERVATION_TIME_IS_REQUIRED
+        }
+      },
+      note: {
+        optional: true,
+        isString: {
+          errorMessage: TABLES_MESSAGES.NOTE_MUST_BE_A_STRING
+        }
+      }
+    },
+    ['body']
+  )
+)

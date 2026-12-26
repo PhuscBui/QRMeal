@@ -6,10 +6,12 @@ import { ErrorWithStatus } from '~/models/Error'
 import {
   CancelReservationReqBody,
   CreateTableReqBody,
+  PublicReserveTableReqBody,
   ReserveTableReqBody,
   UpdateStatusTableReqBody,
   UpdateTableReqBody
 } from '~/models/requests/Table.request'
+import Guest from '~/models/schemas/Guest.schema'
 import { Table } from '~/models/schemas/Table.schema'
 import { TableReservation } from '~/models/schemas/TableReservation.schema'
 import databaseService from '~/services/databases.service'
@@ -39,12 +41,24 @@ class TablesService {
     return await databaseService.tables.findOne({ _id: result.insertedId })
   }
 
-  async getTables() {
-    return await databaseService.tables.find().toArray()
+  async getTables(includeToken = false) {
+    return await databaseService.tables
+      .find({}, includeToken ? {} : { projection: { token: 0 } })
+      .toArray()
   }
 
-  async getTable(number: number) {
-    return await databaseService.tables.findOne({ number })
+  async getTable(number: number, includeToken = false) {
+    return await databaseService.tables.findOne(
+      { number },
+      includeToken ? {} : { projection: { token: 0 } }
+    )
+  }
+
+  async verifyTableToken(number: number, token: string) {
+    return await databaseService.tables.findOne(
+      { number, token },
+      { projection: { token: 0 } }
+    )
   }
 
   async updateTable(number: number, payload: UpdateTableReqBody) {
@@ -103,7 +117,7 @@ class TablesService {
     return await databaseService.tables.findOneAndDelete({ number })
   }
 
-  async reserveTable(payload: ReserveTableReqBody) {
+  async reserveTable(payload: ReserveTableReqBody, account_id: string, role: string) {
     const table = await databaseService.tables.findOne({ number: payload.table_number })
     if (!table) {
       throw new ErrorWithStatus({
@@ -118,33 +132,112 @@ class TablesService {
       })
     }
 
-    let reservation: TableReservation | null = null
-    if (payload.is_customer) {
+    const isStaff = role === Role.Owner || role === Role.Employee
+    let reservation: TableReservation
+    if (role === Role.Customer) {
       reservation = new TableReservation({
-        customer_id: new ObjectId(payload.customer_id),
+        customer_id: new ObjectId(account_id),
+        guest_id: null,
         reservation_time: payload.reservation_time,
         note: payload.note,
         is_customer: true
       })
-    } else {
+    } else if (role === Role.Guest) {
       reservation = new TableReservation({
+        customer_id: null,
+        guest_id: new ObjectId(account_id),
+        reservation_time: payload.reservation_time,
+        note: payload.note,
+        is_customer: false
+      })
+    } else if (payload.is_customer && payload.customer_id) {
+      reservation = new TableReservation({
+        customer_id: new ObjectId(payload.customer_id),
+        guest_id: null,
+        reservation_time: payload.reservation_time,
+        note: payload.note,
+        is_customer: true
+      })
+    } else if (payload.guest_id) {
+      reservation = new TableReservation({
+        customer_id: null,
         guest_id: new ObjectId(payload.guest_id),
         reservation_time: payload.reservation_time,
         note: payload.note,
         is_customer: false
       })
+    } else {
+      throw new ErrorWithStatus({
+        message: TABLES_MESSAGES.TABLE_NOT_AVAILABLE,
+        status: HTTP_STATUS.BAD_REQUEST
+      })
     }
 
     const result = await databaseService.tables.findOneAndUpdate(
-      { number: payload.table_number, token: payload.token },
+      { number: payload.table_number, status: TableStatus.Available },
       { $set: { reservation, status: TableStatus.Reserved }, $currentDate: { updated_at: true } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', projection: isStaff ? {} : { token: 0 } }
     )
+    if (!result) {
+      throw new ErrorWithStatus({
+        message: TABLES_MESSAGES.TABLE_NOT_AVAILABLE,
+        status: HTTP_STATUS.BAD_REQUEST
+      })
+    }
+    return result
+  }
+
+  async publicReserveTable(payload: PublicReserveTableReqBody) {
+    const table = await databaseService.tables.findOne({ number: payload.table_number })
+    if (!table) {
+      throw new ErrorWithStatus({
+        message: TABLES_MESSAGES.TABLE_NOT_FOUND,
+        status: HTTP_STATUS.NOT_FOUND
+      })
+    }
+    if (table.status !== TableStatus.Available) {
+      throw new ErrorWithStatus({
+        message: TABLES_MESSAGES.TABLE_NOT_AVAILABLE,
+        status: HTTP_STATUS.BAD_REQUEST
+      })
+    }
+
+    const guestResult = await databaseService.guests.insertOne(
+      new Guest({
+        name: payload.name,
+        phone: payload.phone,
+        table_number: payload.table_number,
+        role: Role.Guest
+      })
+    )
+
+    const reservation = new TableReservation({
+      guest_id: guestResult.insertedId,
+      customer_id: null,
+      reservation_time: new Date(payload.reservation_time),
+      note: payload.note || '',
+      is_customer: false
+    })
+
+    const result = await databaseService.tables.findOneAndUpdate(
+      { number: payload.table_number, status: TableStatus.Available },
+      { $set: { reservation, status: TableStatus.Reserved }, $currentDate: { updated_at: true } },
+      { returnDocument: 'after', projection: { token: 0 } }
+    )
+    if (!result) {
+      // Clean up orphan guest if another request reserved the table concurrently
+      await databaseService.guests.deleteOne({ _id: guestResult.insertedId })
+      throw new ErrorWithStatus({
+        message: TABLES_MESSAGES.TABLE_NOT_AVAILABLE,
+        status: HTTP_STATUS.BAD_REQUEST
+      })
+    }
     return result
   }
 
   async cancelReservation(payload: CancelReservationReqBody, account_id: string, role: string) {
-    const table = await databaseService.tables.findOne({ number: payload.table_number, token: payload.token })
+    const isStaff = role === Role.Employee || role === Role.Owner
+    const table = await databaseService.tables.findOne({ number: payload.table_number })
     if (!table) {
       throw new ErrorWithStatus({
         message: TABLES_MESSAGES.TABLE_NOT_FOUND,
@@ -159,57 +252,30 @@ class TablesService {
       })
     }
 
-    if (
-      table.reservation.is_customer &&
-      table.reservation.customer_id &&
-      table.reservation.customer_id.toString() !== account_id &&
-      role !== Role.Employee &&
-      role !== Role.Owner
-    ) {
-      throw new ErrorWithStatus({
-        message: TABLES_MESSAGES.YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_RESERVATION,
-        status: HTTP_STATUS.BAD_REQUEST
-      })
-    }
+    const isOwner =
+      (table.reservation.is_customer && table.reservation.customer_id?.toString() === account_id) ||
+      (!table.reservation.is_customer && table.reservation.guest_id?.toString() === account_id)
 
-    if (
-      !table.reservation.is_customer &&
-      table.reservation.guest_id &&
-      table.reservation.guest_id.toString() !== account_id &&
-      role !== Role.Employee &&
-      role !== Role.Owner
-    ) {
+    if (!isStaff && !isOwner) {
       throw new ErrorWithStatus({
         message: TABLES_MESSAGES.YOU_ARE_NOT_ALLOWED_TO_CANCEL_THIS_RESERVATION,
-        status: HTTP_STATUS.BAD_REQUEST
+        status: HTTP_STATUS.FORBIDDEN
       })
     }
 
     return await databaseService.tables.findOneAndUpdate(
-      { number: payload.table_number, token: payload.token },
+      { number: payload.table_number },
       {
         $set: { reservation: null, status: TableStatus.Available, current_customer_id: null },
         $currentDate: { updated_at: true }
       },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', projection: isStaff ? {} : { token: 0 } }
     )
   }
 
   async updateStatusTable(account_id: string, role: string, number: number, payload: UpdateStatusTableReqBody) {
+    const isStaff = role === Role.Employee || role === Role.Owner
     const table = await databaseService.tables.findOne({ number })
-
-    if (
-      table?.reservation &&
-      table?.reservation?.customer_id?.toString() !== account_id &&
-      table?.reservation?.guest_id?.toString() !== account_id &&
-      role !== Role.Employee &&
-      role !== Role.Owner
-    ) {
-      throw new ErrorWithStatus({
-        message: TABLES_MESSAGES.YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_TABLE_STATUS,
-        status: HTTP_STATUS.BAD_REQUEST
-      })
-    }
 
     if (!table) {
       throw new ErrorWithStatus({
@@ -217,6 +283,21 @@ class TablesService {
         status: HTTP_STATUS.NOT_FOUND
       })
     }
+
+    if (!isStaff) {
+      const isReservationOwner =
+        table.reservation?.customer_id?.toString() === account_id ||
+        table.reservation?.guest_id?.toString() === account_id
+      const isCheckingInOwnReservation =
+        table.status === TableStatus.Reserved && payload.status === TableStatus.Occupied && isReservationOwner
+      if (!isCheckingInOwnReservation) {
+        throw new ErrorWithStatus({
+          message: TABLES_MESSAGES.YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_TABLE_STATUS,
+          status: HTTP_STATUS.FORBIDDEN
+        })
+      }
+    }
+
     if (table.status === payload.status) {
       throw new ErrorWithStatus({
         message: TABLES_MESSAGES.TABLE_STATUS_NOT_CHANGED,
@@ -231,14 +312,14 @@ class TablesService {
           $set: { status: payload.status, reservation: null, current_customer_id: new ObjectId(account_id) },
           $currentDate: { updated_at: true }
         },
-        { returnDocument: 'after' }
+        { returnDocument: 'after', projection: isStaff ? {} : { token: 0 } }
       )
     }
 
     return await databaseService.tables.findOneAndUpdate(
       { number },
       { $set: { status: payload.status, reservation: null }, $currentDate: { updated_at: true } },
-      { returnDocument: 'after' }
+      { returnDocument: 'after', projection: isStaff ? {} : { token: 0 } }
     )
   }
 }

@@ -11,24 +11,29 @@ import { useTranslations } from 'next-intl'
 function RefreshToken() {
   const router = useRouter()
   const searchParams = useSearchParams()
-  const refreshTokenFromUrl = searchParams.get('refreshToken')
   const redirectPathname = searchParams.get('redirect')
   const tCommon = useTranslations('common')
-  
+
   useEffect(() => {
-    if (
-      refreshTokenFromUrl &&
-      refreshTokenFromUrl === getRefreshTokenFromLocalStorage()
-    ) {
+    const safeRedirect =
+      redirectPathname && redirectPathname.startsWith('/') && !redirectPathname.startsWith('//')
+        ? redirectPathname
+        : '/'
+
+    if (getRefreshTokenFromLocalStorage()) {
       checkAndRefreshToken({
+        force: true,
         onSuccess: () => {
-          router.push(redirectPathname || '/')
+          router.push(safeRedirect)
+        },
+        onError: () => {
+          router.push('/login')
         }
       })
     } else {
-      router.push('/')
+      router.push('/login')
     }
-  }, [router, refreshTokenFromUrl, redirectPathname])
+  }, [router, redirectPathname])
   return <div>{tCommon('loading')}</div>
 }
 

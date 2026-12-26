@@ -9,6 +9,7 @@ import {
   getDishReviewsStatsController,
   updateDishReviewController
 } from '~/controllers/dish-reviews.controller'
+import { isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import {
   createDishReviewValidator,
@@ -26,7 +27,7 @@ const dishReviewsRouter = Router()
  * Method: GET
  * Response: { reviews: DishReview[], total: number }
  */
-dishReviewsRouter.get('/', accessTokenValidator, wrapRequestHandler(getAllDishReviewsController))
+dishReviewsRouter.get('/', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(getAllDishReviewsController))
 
 /**
  * Description. Get all dish reviews by dish

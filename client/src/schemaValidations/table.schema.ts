@@ -26,7 +26,7 @@ export const TableSchema = z.object({
   number: z.coerce.number(),
   capacity: z.coerce.number(),
   status: z.enum(TableStatusValues),
-  token: z.string(),
+  token: z.string().optional(),
   location: z.string(),
   reservation: ReservationSchema,
   current_customer_id: z.string().nullable().optional(),
@@ -68,7 +68,7 @@ export type TableParamsType = z.TypeOf<typeof TableParams>
 
 export const ReserveTableBody = z.object({
   table_number: z.coerce.number(),
-  token: z.string(),
+  token: z.string().optional(),
   guest_id: z.string().optional(),
   customer_id: z.string().optional(),
   is_customer: z.boolean().optional(),
@@ -78,9 +78,26 @@ export const ReserveTableBody = z.object({
 
 export type ReserveTableBodyType = z.TypeOf<typeof ReserveTableBody>
 
+export const PublicReserveTableBody = z.object({
+  table_number: z.coerce.number().positive(),
+  name: z.string().trim().min(1).max(100),
+  phone: z.string().trim().min(10).max(11),
+  reservation_time: z.date(),
+  note: z.string().optional()
+})
+
+export type PublicReserveTableBodyType = z.TypeOf<typeof PublicReserveTableBody>
+
+export const VerifyTableTokenBody = z.object({
+  table_number: z.coerce.number().positive(),
+  token: z.string().min(1)
+})
+
+export type VerifyTableTokenBodyType = z.TypeOf<typeof VerifyTableTokenBody>
+
 export const CancelReservationBody = z.object({
   table_number: z.coerce.number(),
-  token: z.string()
+  token: z.string().optional()
 })
 
 export type CancelReservationBodyType = z.TypeOf<typeof CancelReservationBody>

@@ -41,9 +41,13 @@ export default function AppProvider({ children }: { children: React.ReactNode })
     if (count.current > 0) return
     const accessToken = getAccessTokenFromLocalStorage()
     if (accessToken) {
-      const role = decodeToken(accessToken).role
-      setRoleState(role)
-      setSocket(generateSocket(accessToken))
+      const decoded = decodeToken(accessToken)
+      if (decoded?.role) {
+        setRoleState(decoded.role)
+        setSocket(generateSocket(accessToken))
+      } else {
+        removeTokensFromLocalStorage()
+      }
     }
     count.current++
   }, [])

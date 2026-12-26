@@ -2,7 +2,7 @@ import { Server as ServerHttp } from 'http'
 import { ObjectId } from 'mongodb'
 import { Server, Socket } from 'socket.io'
 import { envConfig } from '~/config'
-import { ManagerRoom, Role } from '~/constants/type'
+import { ManagerRoom, Role, TokenType } from '~/constants/type'
 import databaseService from '~/services/databases.service'
 import { verifyToken } from '~/utils/jwt'
 import chalk from 'chalk'
@@ -34,20 +34,24 @@ class SocketService {
       const { Authorization } = socket.handshake.auth
 
       // Allow connection without authorization for anonymous users
-      if (!Authorization) {
+      if (typeof Authorization !== 'string' || !Authorization.startsWith('Bearer ')) {
         console.log(chalk.yellowBright('🔌 Anonymous socket connecting:', socket.id))
         // Mark as anonymous
         socket.handshake.auth.isAnonymous = true
         return next()
       }
 
-      const accessToken = Authorization.split(' ')[1]
+      const accessToken = Authorization.slice('Bearer '.length).trim()
 
       try {
         const decodedAccessToken = await verifyToken({
           token: accessToken,
           secretOrPublicKey: envConfig.accessTokenSecret
         })
+        if (decodedAccessToken.token_type !== TokenType.AccessToken) {
+          socket.handshake.auth.isAnonymous = true
+          return next()
+        }
         const { account_id, role } = decodedAccessToken
 
         if (role === Role.Guest) {
@@ -109,12 +113,17 @@ class SocketService {
         'chat:send',
         async (payload: { sessionId: string; message: string; sender?: 'user' | 'staff'; anonymousId?: string }) => {
           try {
-            const senderType = payload.sender || 'user'
-            
-            // Sử dụng addMessageWithGPT để tự động tạo bot response nếu cần
-            const result = await chatService.addMessageWithGPT(payload.sessionId, senderType, payload.message)
+            if (!payload || typeof payload.sessionId !== 'string' || !ObjectId.isValid(payload.sessionId)) {
+              socket.emit('chat:error', { message: 'Invalid session ID' })
+              return
+            }
 
-            // Find the session
+            if (typeof payload.message !== 'string' || payload.message.trim().length === 0 || payload.message.length > 4000) {
+              socket.emit('chat:error', { message: 'Invalid message' })
+              return
+            }
+
+            // Look up session and verify access BEFORE invoking GPT or writing messages
             const session = await databaseService.chatSessions.findOne({
               _id: new ObjectId(payload.sessionId)
             })
@@ -124,10 +133,29 @@ class SocketService {
               return
             }
 
+            const decoded = socket.handshake.auth.decodedAccessToken
+            const isStaff = decoded?.role === Role.Owner || decoded?.role === Role.Employee
+            const isAuthorized =
+              isStaff ||
+              (session.guest_id
+                ? decoded?.account_id === session.guest_id.toString()
+                : session.customer_id
+                  ? decoded?.account_id === session.customer_id.toString()
+                  : true)
+
+            if (!isAuthorized) {
+              socket.emit('chat:error', { message: 'Unauthorized' })
+              return
+            }
+
+            // Only verified staff sockets may send as 'staff'
+            const senderType: 'user' | 'staff' = isStaff && payload.sender === 'staff' ? 'staff' : 'user'
+
+            const result = await chatService.addMessageWithGPT(payload.sessionId, senderType, payload.message.trim())
+
             // ALWAYS broadcast to manager room for ALL message types
             this.getIO().to(ManagerRoom).emit('chat:new-message', result.userMessage)
 
-            // Nếu có bot message, cũng broadcast đến manager room
             if (result.botMessage) {
               this.getIO().to(ManagerRoom).emit('chat:new-message', result.botMessage)
             }
@@ -154,7 +182,6 @@ class SocketService {
                 }
               }
             }
-            // For anonymous sessions, managers will get notification via broadcast above
 
             // Echo back to sender
             socket.emit('chat:new-message', result.userMessage)
@@ -170,18 +197,33 @@ class SocketService {
       // Handle typing indicators
       socket.on('chat:typing', async (payload: { sessionId: string; isTyping: boolean }) => {
         try {
+          if (!payload || typeof payload.sessionId !== 'string' || !ObjectId.isValid(payload.sessionId)) {
+            return
+          }
+
           const session = await databaseService.chatSessions.findOne({
             _id: new ObjectId(payload.sessionId)
           })
           if (!session) return
+
+          const decoded = socket.handshake.auth.decodedAccessToken
+          const isStaff = decoded?.role === Role.Owner || decoded?.role === Role.Employee
+          const isAuthorized =
+            isStaff ||
+            (session.guest_id
+              ? decoded?.account_id === session.guest_id.toString()
+              : session.customer_id
+                ? decoded?.account_id === session.customer_id.toString()
+                : true)
+          if (!isAuthorized) return
 
           // Broadcast typing status to managers
           this.getIO()
             .to(ManagerRoom)
             .emit('chat:typing', {
               sessionId: payload.sessionId,
-              isTyping: payload.isTyping,
-              sender: socket.handshake.auth.decodedAccessToken?.role || 'user'
+              isTyping: Boolean(payload.isTyping),
+              sender: decoded?.role || 'user'
             })
 
           // Route to specific participants

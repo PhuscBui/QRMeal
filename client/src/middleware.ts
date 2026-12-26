@@ -2,18 +2,27 @@ import { Role } from '@/constants/type'
 import { TokenPayload } from '@/types/jwt.types'
 import { NextResponse } from 'next/server'
 import type { NextRequest } from 'next/server'
-import jwt from 'jsonwebtoken'
 import createMiddleware from 'next-intl/middleware'
 import { routing } from './i18n/routing'
 
-const decodeToken = (token: string) => {
-  return jwt.decode(token) as TokenPayload
+const decodeToken = (token: string): TokenPayload | null => {
+  try {
+    const parts = token.split('.')
+    if (parts.length !== 3) return null
+    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/')
+    const padded = base64.padEnd(base64.length + ((4 - (base64.length % 4)) % 4), '=')
+    const payload = JSON.parse(atob(padded))
+    if (!payload || typeof payload !== 'object') return null
+    return payload as TokenPayload
+  } catch {
+    return null
+  }
 }
 
 const managePaths = ['/manage']
 const guestPaths = ['/guest']
 const customerPaths = ['/customer']
-const ownerPaths = ['/manage/accounts', '/manage/dashboard']
+const ownerPaths = ['/manage/accounts', '/manage/dashboard', '/manage/shifts', '/manage/attendance-management']
 const privatePaths = [...managePaths, ...guestPaths, ...customerPaths]
 const unAuthPaths = ['/login', '/customer/login', '/customer/register']
 
@@ -35,46 +44,67 @@ export function middleware(request: NextRequest) {
     return NextResponse.next()
   }
 
-  // Xóa locale prefix để check paths
-  const pathnameWithoutLocale = pathname.replace(/^\/(vi|en)/, '') || '/'
+  // Extract locale prefix cleanly to preserve it on redirects
+  const localeMatch = pathname.match(/^\/(vi|en)(?=\/|$)/)
+  const localePrefix = localeMatch ? localeMatch[0] : ''
+  const buildLocalizedUrl = (targetPath: string) => new URL(`${localePrefix}${targetPath}`, request.url)
 
-  // pathname: /manage/dashboard
+  // Xóa locale prefix để check paths
+  const pathnameWithoutLocale = pathname.replace(/^\/(vi|en)(?=\/|$)/, '') || '/'
+  const isCustomerAuthPath =
+    pathnameWithoutLocale === '/customer/login' || pathnameWithoutLocale === '/customer/register'
+  const isPrivatePath = privatePaths.some((path) => pathnameWithoutLocale.startsWith(path)) && !isCustomerAuthPath
+
   const accessToken = request.cookies.get('access_token')?.value
   const refreshToken = request.cookies.get('refresh_token')?.value
+
+  const decodedRefresh = refreshToken ? decodeToken(refreshToken) : null
+  const isRefreshTokenValid = Boolean(
+    decodedRefresh?.role && (!decodedRefresh.exp || decodedRefresh.exp * 1000 > Date.now())
+  )
+
+  // If refresh_token cookie exists but is malformed/expired, clear stale cookies
+  if (refreshToken && !isRefreshTokenValid) {
+    if (isPrivatePath) {
+      const loginTarget = pathnameWithoutLocale.startsWith('/customer') ? '/customer/login' : '/login'
+      const url = buildLocalizedUrl(loginTarget)
+      url.searchParams.set('clearTokens', 'true')
+      const response = NextResponse.redirect(url)
+      response.cookies.delete('access_token')
+      response.cookies.delete('refresh_token')
+      return response
+    }
+    const response = intlMiddleware(request)
+    response.cookies.delete('access_token')
+    response.cookies.delete('refresh_token')
+    return response
+  }
+
   // 1. Chưa đăng nhập thì không cho vào private paths
-  if (
-    privatePaths.some((path) => pathnameWithoutLocale.startsWith(path)) &&
-    !refreshToken &&
-    pathnameWithoutLocale !== '/customer/login' &&
-    pathnameWithoutLocale !== '/customer/register'
-  ) {
-    const url = new URL('/login', request.url)
+  if (isPrivatePath && !isRefreshTokenValid) {
+    const loginTarget = pathnameWithoutLocale.startsWith('/customer') ? '/customer/login' : '/login'
+    const url = buildLocalizedUrl(loginTarget)
     url.searchParams.set('clearTokens', 'true')
-    const response = NextResponse.redirect(url)
-    // Áp dụng i18n middleware cho redirect response
-    return intlMiddleware(request) || response
+    return NextResponse.redirect(url)
   }
 
   // 2. Trường hợp đã đăng nhập
-  if (refreshToken) {
+  if (isRefreshTokenValid && decodedRefresh) {
     // 2.1 Nếu cố tình vào trang login sẽ redirect về trang chủ
     if (unAuthPaths.some((path) => pathnameWithoutLocale.startsWith(path))) {
-      const response = NextResponse.redirect(new URL('/', request.url))
-      return intlMiddleware(request) || response
+      return NextResponse.redirect(buildLocalizedUrl('/'))
     }
 
     // 2.2 Nhưng access token lại hết hạn
-    if (privatePaths.some((path) => pathnameWithoutLocale.startsWith(path)) && !accessToken) {
-      const url = new URL('/refresh-token', request.url)
-      url.searchParams.set('refreshToken', refreshToken)
+    if (isPrivatePath && !accessToken) {
+      const url = buildLocalizedUrl('/refresh-token')
       url.searchParams.set('redirect', pathnameWithoutLocale)
-      const response = NextResponse.redirect(url)
-      return intlMiddleware(request) || response
+      return NextResponse.redirect(url)
     }
 
     // 2.3 Vào không đúng role, redirect về trang chủ
-    const role = decodeToken(refreshToken).role
-    // Guest nhưng cố vào route owner
+    const role = decodedRefresh.role
+    // Guest nhưng cố vào route manage
     const isGuestGoToManagePath =
       role === Role.Guest && managePaths.some((path) => pathnameWithoutLocale.startsWith(path))
     // Không phải Guest nhưng cố vào route guest
@@ -83,23 +113,26 @@ export function middleware(request: NextRequest) {
     // Không phải Owner nhưng cố vào route owner
     const isNotOwnerGoToOwnerPath =
       role !== Role.Owner && ownerPaths.some((path) => pathnameWithoutLocale.startsWith(path))
-
-    // Customer nếu cố vào route owner hoặc guest
+    // Customer nếu cố vào route manage hoặc guest
     const isCustomerGoToManagePath =
       role === Role.Customer && managePaths.some((path) => pathnameWithoutLocale.startsWith(path))
-
     const isCustomerGoToGuestPath =
       role === Role.Customer && guestPaths.some((path) => pathnameWithoutLocale.startsWith(path))
+    // Không phải Customer nhưng cố vào route customer (ngoài login/register)
+    const isNotCustomerGoToCustomerPath =
+      role !== Role.Customer &&
+      customerPaths.some((path) => pathnameWithoutLocale.startsWith(path)) &&
+      !isCustomerAuthPath
 
     if (
       isGuestGoToManagePath ||
       isNotGuestGoToGuestPath ||
       isNotOwnerGoToOwnerPath ||
       isCustomerGoToManagePath ||
-      isCustomerGoToGuestPath
+      isCustomerGoToGuestPath ||
+      isNotCustomerGoToCustomerPath
     ) {
-      const response = NextResponse.redirect(new URL('/', request.url))
-      return intlMiddleware(request) || response
+      return NextResponse.redirect(buildLocalizedUrl('/'))
     }
   }
 

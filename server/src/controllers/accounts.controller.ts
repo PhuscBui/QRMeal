@@ -1,4 +1,5 @@
 import { NextFunction, Request, Response } from 'express'
+import { ObjectId } from 'mongodb'
 import { envConfig } from '~/config'
 import HTTP_STATUS from '~/constants/httpStatus'
 import { TABLES_MESSAGES, USERS_MESSAGES } from '~/constants/messages'
@@ -103,6 +104,21 @@ export const updateEmployeeController = async (
 }
 
 export const deleteEmployeeController = async (req: Request<DeleteEmployeeParam>, res: Response) => {
+  const { account_id } = req.decoded_authorization as TokenPayload
+  if (!ObjectId.isValid(req.params.id)) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: USERS_MESSAGES.USER_NOT_FOUND
+    })
+    return
+  }
+
+  if (req.params.id === account_id) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: 'Cannot delete your own account'
+    })
+    return
+  }
+
   const account = await accountsService.getAccountById(req.params.id)
 
   if (!account) {
@@ -200,6 +216,22 @@ export const getGuestsController = async (req: Request<GetGuestParam>, res: Resp
 }
 
 export const getGuestByIdController = async (req: Request<GetGuestByIdParam>, res: Response) => {
+  const { account_id, role } = req.decoded_authorization as TokenPayload
+  if (!ObjectId.isValid(req.params.id)) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: USERS_MESSAGES.USER_NOT_FOUND
+    })
+    return
+  }
+
+  const isStaff = role === Role.Owner || role === Role.Employee
+  if (!isStaff && req.params.id !== account_id) {
+    res.status(HTTP_STATUS.FORBIDDEN).json({
+      message: USERS_MESSAGES.UNAUTHORIZED
+    })
+    return
+  }
+
   const guest = await accountsService.getGuestById(req.params.id)
   res.status(HTTP_STATUS.OK).json({
     message: USERS_MESSAGES.GET_GUEST_SUCCESS,

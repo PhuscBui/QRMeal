@@ -30,7 +30,29 @@ export const uploadImageController = async (req: Request, res: Response) => {
 
 export const serveImageController = (req: Request, res: Response) => {
   const name = req.params.name
-  res.sendFile(path.resolve(UPLOAD_IMAGE_DIR, name), (err) => {
+  if (
+    !name ||
+    typeof name !== 'string' ||
+    path.basename(name) !== name ||
+    name.includes('..') ||
+    name.includes('\0')
+  ) {
+    res.status(HTTP_STATUS.BAD_REQUEST).send({
+      message: COMMON_MESSAGES.IMAGE_NOT_FOUND
+    })
+    return
+  }
+
+  const baseDir = path.resolve(UPLOAD_IMAGE_DIR)
+  const targetPath = path.resolve(baseDir, name)
+  if (!targetPath.startsWith(baseDir + path.sep)) {
+    res.status(HTTP_STATUS.BAD_REQUEST).send({
+      message: COMMON_MESSAGES.IMAGE_NOT_FOUND
+    })
+    return
+  }
+
+  res.sendFile(targetPath, (err) => {
     if (err) {
       res.status(HTTP_STATUS.NOT_FOUND).send({
         message: COMMON_MESSAGES.IMAGE_NOT_FOUND

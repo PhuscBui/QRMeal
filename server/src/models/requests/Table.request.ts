@@ -37,7 +37,7 @@ export interface TableTokenPayload {
 
 export interface ReserveTableReqBody {
   table_number: number
-  token: string
+  token?: string
   reservation_time: Date
   note: string
   guest_id?: string
@@ -45,7 +45,20 @@ export interface ReserveTableReqBody {
   is_customer?: boolean
 }
 
-export interface CancelReservationReqBody {
+export interface PublicReserveTableReqBody {
+  table_number: number
+  name: string
+  phone: string
+  reservation_time: Date
+  note?: string
+}
+
+export interface VerifyTableTokenReqBody {
   table_number: number
   token: string
+}
+
+export interface CancelReservationReqBody {
+  table_number: number
+  token?: string
 }

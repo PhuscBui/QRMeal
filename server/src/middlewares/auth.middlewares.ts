@@ -5,10 +5,11 @@ import { capitalize } from 'lodash'
 import { envConfig } from '~/config'
 import HTTP_STATUS from '~/constants/httpStatus'
 import { USERS_MESSAGES } from '~/constants/messages'
+import { TokenType } from '~/constants/type'
 import { ErrorWithStatus } from '~/models/Error'
 import databaseService from '~/services/databases.service'
 import { verifyAccessToken } from '~/utils/common'
-import { hashPassword } from '~/utils/crypto'
+import { hashPassword, verifyPassword } from '~/utils/crypto'
 import { verifyToken } from '~/utils/jwt'
 import { validate } from '~/utils/validation'
 
@@ -48,12 +49,19 @@ export const loginValidator = validate(
         trim: true,
         custom: {
           options: async (value, { req }) => {
-            const user = await databaseService.accounts.findOne({
-              email: value,
-              password: hashPassword(req.body.password)
-            })
+            const user = await databaseService.accounts.findOne({ email: value })
             if (user === null) {
               return Promise.reject(new Error(USERS_MESSAGES.EMAIL_OR_PASSWORD_IS_INCORRECT))
+            }
+            const { isValid, needsRehash } = verifyPassword(req.body.password, user.password)
+            if (!isValid) {
+              return Promise.reject(new Error(USERS_MESSAGES.EMAIL_OR_PASSWORD_IS_INCORRECT))
+            }
+            if (needsRehash) {
+              // Transparently upgrade legacy SHA-256 hash to scrypt on successful login
+              databaseService.accounts
+                .updateOne({ _id: user._id }, { $set: { password: hashPassword(req.body.password) } })
+                .catch((err) => console.error('Failed to rehash password:', err))
             }
             req.user = user
             return Promise.resolve()
@@ -102,6 +110,12 @@ export const refreshTokenValidator = validate(
                 verifyToken({ token: value, secretOrPublicKey: envConfig.refreshTokenSecret }),
                 databaseService.refreshTokens.findOne({ token: value })
               ])
+              if (decoded_refresh_token.token_type !== TokenType.RefreshToken) {
+                throw new ErrorWithStatus({
+                  message: USERS_MESSAGES.USED_REFRESH_TOKEN_OR_NOT_EXISTS,
+                  status: HTTP_STATUS.UNAUTHORIZED
+                })
+              }
               if (!refresh_token) {
                 throw new ErrorWithStatus({
                   message: USERS_MESSAGES.USED_REFRESH_TOKEN_OR_NOT_EXISTS,
@@ -129,31 +143,29 @@ export const refreshTokenValidator = validate(
 )
 
 export const optionalAccessTokenValidator = async (req: Request, res: Response, next: NextFunction) => {
-  const { Authorization } = req.headers
+  const authHeader = req.headers.authorization
 
-  // If no Authorization header, just continue
-  if (!Authorization) {
+  // If no valid Bearer Authorization header, just continue as unauthenticated
+  if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) {
     return next()
   }
 
-  const accessToken = typeof Authorization === 'string' ? Authorization.split(' ')[1] : undefined
+  const accessToken = authHeader.slice('Bearer '.length).trim()
 
   try {
-    if (typeof accessToken === 'string') {
+    if (accessToken) {
       const decodedAccessToken = await verifyToken({
         token: accessToken,
         secretOrPublicKey: envConfig.accessTokenSecret
       })
 
-      // Attach decoded token if valid
-      req.decoded_authorization = decodedAccessToken
+      if (decodedAccessToken.token_type === TokenType.AccessToken) {
+        req.decoded_authorization = decodedAccessToken
+      }
     }
-  } catch (error) {
-    // Just log the error but don't throw - this is optional auth
-    console.log('Invalid or expired token, continuing without auth')
-    console.log(error)
+  } catch {
+    // Optional auth: continue without attaching decoded_authorization
   }
 
-  // Always call next() only once at the end
   next()
 }

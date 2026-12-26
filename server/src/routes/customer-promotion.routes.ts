@@ -5,6 +5,7 @@ import {
   getCustomerPromotionByCustomerIdController,
   usedPromotionController
 } from '~/controllers/customer-promotion.controller'
+import { isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import {
   createCustomerPromotionValidator,
@@ -16,7 +17,7 @@ import { wrapRequestHandler } from '~/utils/handlers'
 
 const customer_promotionRouter = Router()
 
-customer_promotionRouter.get('/', (req, res) => {
+customer_promotionRouter.get('/', accessTokenValidator, isEmployeeValidator, (req, res) => {
   res.status(200).json({ message: 'Get all customer promotions' })
 })
 

@@ -8,6 +8,8 @@ import {
   refreshTokenGuestController
 } from '~/controllers/guests.controller'
 import { accessTokenValidator, refreshTokenValidator } from '~/middlewares/auth.middlewares'
+import { loginGuestValidator } from '~/middlewares/guests.middlewares'
+import { authRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { wrapRequestHandler } from '~/utils/handlers'
 
 const guestsRouter = Router()
@@ -18,7 +20,7 @@ const guestsRouter = Router()
  * Method: POST
  * Request: Body : GuestLoginBody
  */
-guestsRouter.post('/auth/login', wrapRequestHandler(loginGuestController))
+guestsRouter.post('/auth/login', authRateLimiter, loginGuestValidator, wrapRequestHandler(loginGuestController))
 
 /**
  * Description. Log out guest

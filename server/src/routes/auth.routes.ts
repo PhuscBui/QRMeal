@@ -1,6 +1,7 @@
 import { Router } from 'express'
 import { loginController, logoutController, refreshTokenController } from '~/controllers/auth.controller'
 import { accessTokenValidator, loginValidator, refreshTokenValidator } from '~/middlewares/auth.middlewares'
+import { authRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { wrapRequestHandler } from '~/utils/handlers'
 
 const authRouter = Router()
@@ -11,7 +12,7 @@ const authRouter = Router()
  * Method: POST
  * Request: { email: string, password: string }
  */
-authRouter.post('/login', loginValidator, wrapRequestHandler(loginController))
+authRouter.post('/login', authRateLimiter, loginValidator, wrapRequestHandler(loginController))
 
 /**
  * Description. Logout route

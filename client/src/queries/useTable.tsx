@@ -70,6 +70,18 @@ export const useReserveTableMutation = () => {
   })
 }
 
+export const usePublicReserveTableMutation = () => {
+  const queryClient = useQueryClient()
+  return useMutation({
+    mutationFn: tableApiRequest.publicReserveTable,
+    onSuccess: () => {
+      queryClient.invalidateQueries({
+        queryKey: ['tables']
+      })
+    }
+  })
+}
+
 export const useCancelReservationMutation = () => {
   const queryClient = useQueryClient()
   return useMutation({

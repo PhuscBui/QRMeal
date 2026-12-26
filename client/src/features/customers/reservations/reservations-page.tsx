@@ -55,8 +55,9 @@ export default function ReservationsPage() {
     return tables
       .filter(
         (table) =>
-          table.reservation || (table.status === TableStatus.Occupied && table.current_customer_id === account?._id)
-      ) // Only tables with reservations
+          (table.reservation && table.reservation.customer_id === account?._id) ||
+          (table.status === TableStatus.Occupied && table.current_customer_id === account?._id)
+      ) // Only tables belonging to the logged-in customer
       .map((table) => ({
         id: table._id,
         tableNumber: table.number,
@@ -64,7 +65,7 @@ export default function ReservationsPage() {
         location: table.location,
         status: table.status,
         reservation: table.reservation,
-        token: table.token,
+        token: table.token ?? '',
         reservationTime: new Date(table.reservation?.reservation_time),
         note: table.reservation?.note,
         customerId: table.reservation?.customer_id,
@@ -119,11 +120,11 @@ export default function ReservationsPage() {
       capacity: table.capacity,
       location: table.location,
       status: table.status,
-      token: table.token
+      token: table.token ?? ''
     }
     localStorage.setItem('orderType', 'dine-in')
     localStorage.setItem('tableInfo', JSON.stringify(tableInfo))
-    router.push(`dine-in/menu`)
+    router.push('/customer/dine-in/menu')
   }
 
   const formatDate = (date: Date) => {
@@ -146,11 +147,11 @@ export default function ReservationsPage() {
     return statusConfig[status as keyof typeof statusConfig] || statusConfig.available
   }
 
-  const handleCancelReservation = async (tableNumber: number, token: string) => {
+  const handleCancelReservation = async (tableNumber: number, token?: string) => {
     try {
       await cancelReservationMutation.mutateAsync({
         table_number: tableNumber,
-        token: token
+        token: token ?? ''
       })
     } catch (error) {
       console.error('Error cancelling reservation:', error)

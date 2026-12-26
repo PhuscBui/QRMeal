@@ -10,6 +10,7 @@ import {
   getPaymentLinkController,
   checkPaymentStatusController
 } from '~/controllers/orders.controller'
+import { isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import {
   checkOrderOwnership,
@@ -30,14 +31,19 @@ ordersRouter.get('', accessTokenValidator, wrapRequestHandler(getOrdersControlle
 // Get order group detail
 ordersRouter.get('/group/:order_group_id', accessTokenValidator, wrapRequestHandler(getOrderGroupDetailController))
 
-// Update individual order
-ordersRouter.put('/:order_id', accessTokenValidator, wrapRequestHandler(updateOrderController))
+// Update individual order (staff only)
+ordersRouter.put('/:order_id', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(updateOrderController))
 
-// Pay orders for a customer or guest
-ordersRouter.post('/pay', accessTokenValidator, wrapRequestHandler(payOrdersController))
+// Pay orders for a customer or guest (staff only)
+ordersRouter.post('/pay', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(payOrdersController))
 
-// Update delivery status (for delivery orders)
-ordersRouter.put('/delivery/:order_group_id', accessTokenValidator, wrapRequestHandler(updateDeliveryStatusController))
+// Update delivery status (for delivery orders, staff only)
+ordersRouter.put(
+  '/delivery/:order_group_id',
+  accessTokenValidator,
+  isEmployeeValidator,
+  wrapRequestHandler(updateDeliveryStatusController)
+)
 
 // Payment routes with validation middleware
 ordersRouter.post(

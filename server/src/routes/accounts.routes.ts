@@ -25,6 +25,7 @@ import {
 } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import { filterMiddleware } from '~/middlewares/common.middlewares'
+import { authRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { UpdateMeReqBody } from '~/models/requests/Account.request'
 import { wrapRequestHandler } from '~/utils/handlers'
 
@@ -39,8 +40,8 @@ const accountsRouter = Router()
 accountsRouter.post(
   '/',
   accessTokenValidator,
-  createEmployeeValidator,
   isAdminValidator,
+  createEmployeeValidator,
   wrapRequestHandler(createEmployeeController)
 )
 
@@ -158,7 +159,7 @@ accountsRouter.get('/guests/:id', accessTokenValidator, wrapRequestHandler(getGu
  * Method: POST
  * Request: Body : CustomerBody
  */
-accountsRouter.post('/customers', createCustomerValidator, wrapRequestHandler(createCustomerController))
+accountsRouter.post('/customers', authRateLimiter, createCustomerValidator, wrapRequestHandler(createCustomerController))
 
 /**
  * Description. Get all customers

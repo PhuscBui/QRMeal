@@ -279,7 +279,8 @@ class GuestsService {
                   as: 'order_handler'
                 }
               },
-              { $unwind: { path: '$order_handler', preserveNullAndEmptyArrays: true } }
+              { $unwind: { path: '$order_handler', preserveNullAndEmptyArrays: true } },
+              { $project: { 'order_handler.password': 0 } }
             ],
             { session }
           )
@@ -412,6 +413,11 @@ class GuestsService {
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         },
@@ -482,9 +488,25 @@ class GuestsService {
         },
         {
           $project: {
+            order_handler: {
+              password: 0
+            },
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            }
+          }
+        },
+        {
+          $project: {
+            guest: {
+              refresh_token: 0,
+              refresh_token_exp: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         },

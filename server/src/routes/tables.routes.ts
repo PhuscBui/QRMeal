@@ -5,18 +5,23 @@ import {
   deleteTableController,
   getTableController,
   getTablesController,
+  publicReserveTableController,
   reserveTableController,
   updateStatusTableController,
-  updateTableController
+  updateTableController,
+  verifyTableTokenController
 } from '~/controllers/tables.controller'
 import { isAdminValidator, isEmployeeValidator } from '~/middlewares/account.middlewares'
-import { accessTokenValidator } from '~/middlewares/auth.middlewares'
+import { accessTokenValidator, optionalAccessTokenValidator } from '~/middlewares/auth.middlewares'
 import { filterMiddleware } from '~/middlewares/common.middlewares'
+import { authRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import {
   createTableValidator,
+  publicReserveTableValidator,
   reserveTableValidator,
   updateStatusTableValidator,
-  updateTableValidator
+  updateTableValidator,
+  verifyTableTokenValidator
 } from '~/middlewares/tables.middlewares'
 import { UpdateTableReqBody } from '~/models/requests/Table.request'
 import { wrapRequestHandler } from '~/utils/handlers'
@@ -42,7 +47,31 @@ tablesRouter.post(
  * Path:  /
  * Method: GET
  */
-tablesRouter.get('/', wrapRequestHandler(getTablesController))
+tablesRouter.get('/', optionalAccessTokenValidator, wrapRequestHandler(getTablesController))
+
+/**
+ * Description. Verify table QR token without exposing table tokens publicly
+ * Path:  /verify-token
+ * Method: POST
+ */
+tablesRouter.post(
+  '/verify-token',
+  authRateLimiter,
+  verifyTableTokenValidator,
+  wrapRequestHandler(verifyTableTokenController)
+)
+
+/**
+ * Description. Public guest reservation (does not issue dine-in auth tokens)
+ * Path:  /reserve-guest
+ * Method: POST
+ */
+tablesRouter.post(
+  '/reserve-guest',
+  authRateLimiter,
+  publicReserveTableValidator,
+  wrapRequestHandler(publicReserveTableController)
+)
 
 /**
  * Description. Get detail table by number
@@ -50,7 +79,7 @@ tablesRouter.get('/', wrapRequestHandler(getTablesController))
  * Method: GET
  * Request: Params : number
  */
-tablesRouter.get('/:number', wrapRequestHandler(getTableController))
+tablesRouter.get('/:number', optionalAccessTokenValidator, wrapRequestHandler(getTableController))
 
 /**
  * Description. Update table by number

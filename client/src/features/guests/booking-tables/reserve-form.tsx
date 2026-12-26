@@ -10,64 +10,56 @@ import { zodResolver } from '@hookform/resolvers/zod'
 import { useRouter } from 'next/navigation'
 import { toast } from 'sonner'
 import { handleErrorApi } from '@/lib/utils'
-import { ReserveTableBody, type ReserveTableBodyType } from '@/schemaValidations/table.schema'
-import { GuestLoginBody, type GuestLoginBodyType } from '@/schemaValidations/guest.schema'
+import { PublicReserveTableBody, type PublicReserveTableBodyType } from '@/schemaValidations/table.schema'
 import { CalendarIcon } from 'lucide-react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Calendar } from '@/components/ui/calendar'
 import { cn } from '@/lib/utils'
 import { format } from 'date-fns'
-import { useGuestLoginMutation } from '@/queries/useGuest'
-import { useReserveTableMutation } from '@/queries/useTable'
-import { useAppContext } from '@/components/app-provider'
+import { usePublicReserveTableMutation } from '@/queries/useTable'
 import { useTranslations } from 'next-intl'
 import { TimePicker } from '@/features/guests/booking-tables/time-picker'
 
-export default function ReserveForm({ token, table_number }: { token: string; table_number: number }) {
+export default function ReserveForm({
+  table_number,
+  onSuccess
+}: {
+  table_number: number
+  onSuccess?: () => void
+}) {
   const router = useRouter()
-  const loginMutation = useGuestLoginMutation()
-  const reserveMutation = useReserveTableMutation()
-  const { setRole } = useAppContext()
+  const reserveMutation = usePublicReserveTableMutation()
   const t = useTranslations('reserveForm')
   const tAuth = useTranslations('auth')
   const tCommon = useTranslations('common')
 
-  const form = useForm<GuestLoginBodyType & ReserveTableBodyType>({
-    resolver: zodResolver(GuestLoginBody.merge(ReserveTableBody)),
+  const form = useForm<PublicReserveTableBodyType>({
+    resolver: zodResolver(PublicReserveTableBody),
     defaultValues: {
       name: '',
       phone: '',
       table_number: table_number,
-      token: token,
-      guest_id: '',
       reservation_time: new Date(),
       note: ''
     }
   })
 
-  const onSubmit = async (data: ReserveTableBodyType & GuestLoginBodyType) => {
+  const onSubmit = async (data: PublicReserveTableBodyType) => {
     try {
-      const guest = await loginMutation.mutateAsync({
-        name: data.name,
-        phone: data.phone,
-        token: token,
-        table_number: table_number
-      })
-
-      setRole(guest.payload.result.guest.role)
-
       await reserveMutation.mutateAsync({
         table_number: data.table_number,
-        guest_id: guest.payload.result.guest._id,
+        name: data.name,
+        phone: data.phone,
         reservation_time: data.reservation_time,
-        note: data.note,
-        token: token
+        note: data.note
       })
 
       toast.success(t('tableReservedSuccess'))
-      router.push('/guest/menu')
-
-      //   router.push("/")
+      if (onSuccess) {
+        onSuccess()
+      } else {
+        router.push('/')
+      }
     } catch (error) {
       handleErrorApi({
         error,
@@ -202,8 +194,8 @@ export default function ReserveForm({ token, table_number }: { token: string; ta
           />
 
           <div className='flex gap-3 pt-2'>
-            <Button type='submit' className='flex-1' disabled={loginMutation.isPending || reserveMutation.isPending}>
-              {loginMutation.isPending || reserveMutation.isPending ? t('submitting') : t('confirmReservation')}
+            <Button type='submit' className='flex-1' disabled={reserveMutation.isPending}>
+              {reserveMutation.isPending ? t('submitting') : t('confirmReservation')}
             </Button>
             <Button type='button' variant='outline' className='flex-1' onClick={() => router.push('/')}>
               {tCommon('cancel')}

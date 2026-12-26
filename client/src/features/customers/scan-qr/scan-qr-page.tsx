@@ -8,6 +8,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/com
 import { Alert, AlertDescription } from '@/components/ui/alert'
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
+import tableApiRequest from '@/apiRequests/table'
 import { useTableListQuery } from '@/queries/useTable'
 import { BrowserQRCodeReader } from '@zxing/browser'
 import { useTranslations } from 'next-intl'
@@ -61,7 +62,7 @@ export default function ScanQRPage() {
   }
 
   const processScannedData = useCallback(
-    (data: string) => {
+    async (data: string) => {
       try {
         let tableNumber: number | null = null
         let token: string | null = null
@@ -101,10 +102,14 @@ export default function ScanQRPage() {
           return
         }
 
-        // Validate token if provided
-        if (token && table.token !== token) {
-          setError(t('errorInvalidToken'))
-          return
+        // Validate token server-side if provided
+        if (token) {
+          try {
+            await tableApiRequest.verifyToken({ table_number: tableNumber, token })
+          } catch {
+            setError(t('errorInvalidToken'))
+            return
+          }
         }
 
         // Check table status
@@ -130,7 +135,7 @@ export default function ScanQRPage() {
           location: table.location,
           capacity: table.capacity,
           status: table.status,
-          token: table.token,
+          token: token ?? '',
           ...(table.reservation && {
             reservation: {
               guest_id: table.reservation.guest_id,

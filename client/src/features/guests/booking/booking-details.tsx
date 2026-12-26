@@ -40,14 +40,14 @@ export default function BookingDetails() {
   const [confirmDialogOpen, setConfirmDialogOpen] = useState(false)
 
   const handleCancelBooking = async () => {
-    if (!table?.number || !table?.token || !guest?._id) {
+    if (!table?.number || !guest?._id) {
       return
     }
     try {
       await Promise.all([
         cancelReservation.mutateAsync({
-          table_number: table?.number,
-          token: table?.token
+          table_number: table.number,
+          token: table.token ?? ''
         }),
         logout.mutateAsync()
       ])

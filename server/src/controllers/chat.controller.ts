@@ -1,10 +1,50 @@
 import { Request, Response } from 'express'
+import { ObjectId } from 'mongodb'
 import chatService from '~/services/chat.service'
 import gptService from '~/services/gpt.service'
-import { CHAT_MESSAGES } from '~/constants/messages'
+import HTTP_STATUS from '~/constants/httpStatus'
+import { CHAT_MESSAGES, USERS_MESSAGES } from '~/constants/messages'
+import { ErrorWithStatus } from '~/models/Error'
 import { TokenPayload } from '~/models/requests/Account.request'
 import socketService from '~/utils/socket'
-import { ManagerRoom } from '~/constants/type'
+import { ManagerRoom, Role } from '~/constants/type'
+
+async function assertCanAccessSession(sessionId: string, decoded?: TokenPayload) {
+  if (!sessionId || typeof sessionId !== 'string' || !ObjectId.isValid(sessionId)) {
+    throw new ErrorWithStatus({
+      message: 'Invalid session ID',
+      status: HTTP_STATUS.BAD_REQUEST
+    })
+  }
+
+  const session = await chatService.getSessionById(sessionId)
+  if (!session) {
+    throw new ErrorWithStatus({
+      message: 'Session not found',
+      status: HTTP_STATUS.NOT_FOUND
+    })
+  }
+
+  const isStaff = decoded?.role === Role.Owner || decoded?.role === Role.Employee
+
+  if (session.guest_id) {
+    if (!isStaff && decoded?.account_id !== session.guest_id.toString()) {
+      throw new ErrorWithStatus({
+        message: USERS_MESSAGES.UNAUTHORIZED,
+        status: HTTP_STATUS.FORBIDDEN
+      })
+    }
+  } else if (session.customer_id) {
+    if (!isStaff && decoded?.account_id !== session.customer_id.toString()) {
+      throw new ErrorWithStatus({
+        message: USERS_MESSAGES.UNAUTHORIZED,
+        status: HTTP_STATUS.FORBIDDEN
+      })
+    }
+  }
+
+  return { session, isStaff }
+}
 
 export const createChatSessionController = async (req: Request, res: Response) => {
   const decoded = req.decoded_authorization
@@ -14,7 +54,7 @@ export const createChatSessionController = async (req: Request, res: Response) =
 
   if (decoded) {
     accountId = decoded.account_id
-    accountType = decoded.role === 'Customer' ? 'customer' : 'guest'
+    accountType = decoded.role === Role.Customer ? 'customer' : 'guest'
   }
 
   const session = await chatService.createSession(accountId, accountType)
@@ -48,14 +88,14 @@ export const getOrCreateCustomerSessionController = async (req: Request, res: Re
 export const getOrCreateAnonymousSessionController = async (req: Request, res: Response) => {
   const { anonymousId } = req.body
 
-  if (!anonymousId) {
-    res.status(400).json({
-      message: 'Anonymous ID is required'
+  if (typeof anonymousId !== 'string' || anonymousId.trim().length === 0 || anonymousId.length > 128) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: 'Valid anonymous ID string is required'
     })
     return
   }
 
-  const session = await chatService.getOrCreateAnonymousSession(anonymousId)
+  const session = await chatService.getOrCreateAnonymousSession(anonymousId.trim())
 
   res.json({
     message: CHAT_MESSAGES.GET_SESSION_SUCCESS,
@@ -64,8 +104,8 @@ export const getOrCreateAnonymousSessionController = async (req: Request, res: R
 }
 
 export const listChatSessionsController = async (req: Request, res: Response) => {
-  const limit = Number(req.query.limit) || 20
-  const page = Number(req.query.page) || 1
+  const limit = Math.min(Math.max(Number(req.query.limit) || 20, 1), 100)
+  const page = Math.max(Number(req.query.page) || 1, 1)
 
   const result = await chatService.listSessions(limit, page)
 
@@ -77,6 +117,7 @@ export const listChatSessionsController = async (req: Request, res: Response) =>
 
 export const endChatSessionController = async (req: Request, res: Response) => {
   const { sessionId } = req.params
+  await assertCanAccessSession(sessionId, req.decoded_authorization)
   await chatService.endSession(sessionId)
 
   res.json({
@@ -86,12 +127,12 @@ export const endChatSessionController = async (req: Request, res: Response) => {
 
 export const listChatMessagesController = async (req: Request, res: Response) => {
   const { sessionId } = req.params
-  const limit = Number(req.query.limit) || 100
-  const before = req.query.before as string | undefined
+  await assertCanAccessSession(sessionId, req.decoded_authorization)
 
-  console.log('List messages request:', { sessionId, limit, before })
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 200)
+  const before = typeof req.query.before === 'string' && ObjectId.isValid(req.query.before) ? req.query.before : undefined
+
   const messages = await chatService.listMessages(sessionId, limit, before)
-  console.log('List messages result:', { sessionId, messageCount: messages.length })
 
   res.json({
     message: CHAT_MESSAGES.LIST_MESSAGES_SUCCESS,
@@ -103,18 +144,21 @@ export const addChatMessageController = async (req: Request, res: Response) => {
   const { sessionId } = req.params
   const { message, sender = 'user' } = req.body
 
-  console.log('Chat Controller - Received message:', { sessionId, message, sender })
+  const { isStaff } = await assertCanAccessSession(sessionId, req.decoded_authorization)
 
-  const result = await chatService.addMessageWithGPT(sessionId, sender, message)
+  if (typeof message !== 'string' || message.trim().length === 0 || message.length > 4000) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
+      message: 'Message must be a non-empty string up to 4000 characters'
+    })
+    return
+  }
 
-  console.log('Chat Controller - Result:', {
-    userMessage: result.userMessage._id,
-    botMessage: result.botMessage?._id
-  })
+  // Only verified staff may send messages as 'staff'
+  const safeSender: 'user' | 'staff' = isStaff && sender === 'staff' ? 'staff' : 'user'
 
-  // Broadcast to managers via socket (for customers who send via HTTP API)
+  const result = await chatService.addMessageWithGPT(sessionId, safeSender, message.trim())
+
   try {
-    // Serialize message object to ensure ObjectId and Date are properly converted
     const serializeMessage = (msg: any) => ({
       _id: msg._id?.toString(),
       session_id: msg.session_id?.toString(),
@@ -124,22 +168,10 @@ export const addChatMessageController = async (req: Request, res: Response) => {
     })
 
     const userMessageSerialized = serializeMessage(result.userMessage)
-    console.log('Broadcasting user message to ManagerRoom:', {
-      sessionId: userMessageSerialized.session_id,
-      messageId: userMessageSerialized._id,
-      sender: userMessageSerialized.sender_type,
-      roomSize: socketService.getRoomSize(ManagerRoom)
-    })
     socketService.emitToRoom(ManagerRoom, 'chat:new-message', userMessageSerialized)
 
-    // Nếu có phản hồi từ bot, cũng broadcast
     if (result.botMessage) {
       const botMessageSerialized = serializeMessage(result.botMessage)
-      console.log('Broadcasting bot message to ManagerRoom:', {
-        sessionId: botMessageSerialized.session_id,
-        messageId: botMessageSerialized._id,
-        sender: botMessageSerialized.sender_type
-      })
       socketService.emitToRoom(ManagerRoom, 'chat:new-message', botMessageSerialized)
     }
   } catch (error) {
@@ -153,33 +185,33 @@ export const addChatMessageController = async (req: Request, res: Response) => {
   })
 }
 
-// Debug endpoint để test GPT
+// Debug endpoint for testing GPT (Admin only, disabled in production)
 export const testGPTController = async (req: Request, res: Response) => {
-  console.log(req.body)
+  if (process.env.NODE_ENV === 'production') {
+    res.status(HTTP_STATUS.NOT_FOUND).json({
+      message: 'Not found'
+    })
+    return
+  }
+
   const { message } = req.body
 
-  console.log('GPT test request received:', message)
-
-  if (!message) {
-    res.status(400).json({
+  if (typeof message !== 'string' || message.trim().length === 0 || message.length > 2000) {
+    res.status(HTTP_STATUS.BAD_REQUEST).json({
       message: 'Message is required'
     })
     return
   }
 
   try {
-    const response = await gptService.generateResponse(message, 'test-session')
+    const response = await gptService.generateResponse(message.trim(), 'test-session')
     res.json({
       message: 'GPT test successful',
       result: response
     })
-
-    console.log('GPT test successful:', response)
-  } catch (error: any) {
-    console.error('GPT test error:', error)
-    res.status(500).json({
-      message: 'GPT test failed',
-      error: error.message
+  } catch {
+    res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+      message: 'GPT test failed'
     })
   }
 }

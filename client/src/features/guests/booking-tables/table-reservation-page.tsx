@@ -264,7 +264,9 @@ export default function TableReservationPage() {
               </span>
             </DialogTitle>
           </DialogHeader>
-          {selectedTable && <ReserveForm token={selectedTable.token} table_number={selectedTable.number} />}
+          {selectedTable && (
+            <ReserveForm table_number={selectedTable.number} onSuccess={() => setOpen(false)} />
+          )}
         </DialogContent>
       </Dialog>
     </div>

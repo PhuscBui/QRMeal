@@ -150,6 +150,7 @@ class AccountsService {
           }
         }
       )
+      await databaseService.refreshTokens.deleteMany({ account_id: new ObjectId(id) })
       return result
     }
     const result = await databaseService.accounts.findOneAndUpdate(
@@ -177,7 +178,7 @@ class AccountsService {
   }
 
   async deleteAccount(id: string) {
-    return await databaseService.accounts.findOneAndDelete(
+    const deleted = await databaseService.accounts.findOneAndDelete(
       { _id: new ObjectId(id) },
       {
         projection: {
@@ -185,6 +186,8 @@ class AccountsService {
         }
       }
     )
+    await databaseService.refreshTokens.deleteMany({ account_id: new ObjectId(id) })
+    return deleted
   }
 
   async updateMe(id: string, payload: UpdateMeReqBody) {
@@ -228,15 +231,18 @@ class AccountsService {
   }
 
   async changePassword(user_id: string, password: string) {
-    await databaseService.accounts.updateOne(
-      { _id: new ObjectId(user_id) },
-      {
-        $set: {
-          password: hashPassword(password)
-        },
-        $currentDate: { updated_at: true }
-      }
-    )
+    await Promise.all([
+      databaseService.accounts.updateOne(
+        { _id: new ObjectId(user_id) },
+        {
+          $set: {
+            password: hashPassword(password)
+          },
+          $currentDate: { updated_at: true }
+        }
+      ),
+      databaseService.refreshTokens.deleteMany({ account_id: new ObjectId(user_id) })
+    ])
     return {
       message: USERS_MESSAGES.CHANGE_PASSWORD_SUCCESS
     }
@@ -287,7 +293,15 @@ class AccountsService {
   }
 
   async getGuestById(id: string) {
-    const guest = await databaseService.guests.findOne({ _id: new ObjectId(id) })
+    const guest = await databaseService.guests.findOne(
+      { _id: new ObjectId(id) },
+      {
+        projection: {
+          refresh_token: 0,
+          refresh_token_exp: 0
+        }
+      }
+    )
     return guest
   }
 

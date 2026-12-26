@@ -21,6 +21,12 @@ export const defaultErrorHandler = (err: any, req: Request, res: Response, next:
 
       finalError[key] = err[key]
     })
+    if (process.env.NODE_ENV === 'production') {
+      res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
+        message: 'Internal Server Error'
+      })
+      return
+    }
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: finalError.message,
       errorInfo: omit(finalError, 'stack')
@@ -28,7 +34,7 @@ export const defaultErrorHandler = (err: any, req: Request, res: Response, next:
   } catch (error) {
     res.status(HTTP_STATUS.INTERNAL_SERVER_ERROR).json({
       message: 'Internal Server Error',
-      errorInfo: error
+      ...(process.env.NODE_ENV !== 'production' ? { errorInfo: error } : {})
     })
   }
 }

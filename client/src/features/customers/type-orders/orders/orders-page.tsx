@@ -35,7 +35,6 @@ import { usePromotionListQuery } from '@/queries/usePromotion'
 import { useCustomerUsedPromotionMutation, useGetCustomerPromotionQuery } from '@/queries/useCustomerPromotion'
 import { calculateFinalAmount, calculateTotalDiscount } from '@/lib/promotion-utils'
 import { PromotionResType } from '@/schemaValidations/promotion.schema'
-import { useCreateRevenueMutation } from '@/queries/useRevenue'
 import { useGetDishReviewsByMeQuery } from '@/queries/useDishReview'
 import DishReviewForm from '@/components/dish-review-form'
 import ExistingReview from '@/components/existing-review'
@@ -85,8 +84,6 @@ export default function OrdersPage() {
     enabled: Boolean(user),
     customerId: user?._id as string
   })
-
-  const createRevenueMutation = useCreateRevenueMutation()
 
   const loyaltyPoints = data?.payload.result.loyalty_points || 0
   const userVisits = data?.payload.result.visit_count || 0
@@ -484,14 +481,8 @@ export default function OrdersPage() {
     if (!ordersToPay) return
 
     try {
-      // Create revenue record
-      const { finalAmount, promotionApplies } = calculateFinalAmountForOrders(ordersToPay)
-      await createRevenueMutation.mutateAsync({
-        total_amount: finalAmount,
-        customer_id: user?._id as string
-      })
-
-      // Mark promotions as used
+      // Mark promotions as used (revenue is recorded securely server-side via SePay webhook)
+      const { promotionApplies } = calculateFinalAmountForOrders(ordersToPay)
       if (promotionApplies.length > 0) {
         await Promise.all(
           promotionApplies.map((promo) =>

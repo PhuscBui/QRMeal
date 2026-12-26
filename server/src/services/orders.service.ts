@@ -299,7 +299,7 @@ class OrdersService {
     }
 
     if (guest_id) {
-      matchCondition.guest_id = guest_id
+      matchCondition.guest_id = new ObjectId(guest_id)
     }
 
     if (status) {
@@ -417,6 +417,11 @@ class OrdersService {
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         },
@@ -640,12 +645,19 @@ class OrdersService {
         {
           $project: {
             customer: {
-              refresh_token: 0,
-              refresh_token_exp: 0
+              password: 0
             },
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            },
+            table: {
+              token: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         }
@@ -752,6 +764,11 @@ class OrdersService {
           $project: {
             customer: {
               password: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         },
@@ -891,6 +908,9 @@ class OrdersService {
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            },
+            order_handler: {
+              password: 0
             }
           }
         }
@@ -1157,6 +1177,11 @@ class OrdersService {
             guest: {
               refresh_token: 0,
               refresh_token_exp: 0
+            },
+            orders: {
+              order_handler: {
+                password: 0
+              }
             }
           }
         }
