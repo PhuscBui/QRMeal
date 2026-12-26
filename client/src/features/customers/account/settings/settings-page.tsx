@@ -234,8 +234,22 @@ export default function SettingsPage() {
                                 id='date_of_birth'
                                 type='date'
                                 className='w-fit'
-                                value={field.value ? new Date(field.value).toISOString().split('T')[0] : ''}
-                                onChange={(e) => field.onChange(new Date(e.target.value))}
+                                value={
+                                  field.value && !isNaN(new Date(field.value).getTime())
+                                    ? new Date(field.value).toISOString().split('T')[0]
+                                    : ''
+                                }
+                                onChange={(e) => {
+                                  const val = e.target.value
+                                  if (!val) {
+                                    field.onChange(undefined)
+                                    return
+                                  }
+                                  const parsed = new Date(val)
+                                  if (!isNaN(parsed.getTime())) {
+                                    field.onChange(parsed)
+                                  }
+                                }}
                                 onBlur={field.onBlur}
                                 name={field.name}
                                 ref={field.ref}

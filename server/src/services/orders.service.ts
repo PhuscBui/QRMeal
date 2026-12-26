@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
-import { ObjectId } from 'mongodb'
+import { ClientSession, ObjectId } from 'mongodb'
 import { envConfig } from '~/config'
 import HTTP_STATUS from '~/constants/httpStatus'
 import { DISHES_MESSAGE, ORDERS_MESSAGE, TABLES_MESSAGES } from '~/constants/messages'
@@ -231,7 +231,11 @@ class OrdersService {
         await databaseService.tables.updateOne(
           { number: tableNumber },
           {
-            $set: { status: TableStatus.Occupied, reservation: null, current_customer_id: new ObjectId(customer_id) },
+            $set: {
+              status: TableStatus.Occupied,
+              reservation: null,
+              current_customer_id: customer_id ? new ObjectId(customer_id) : null
+            },
             $currentDate: { updated_at: true }
           },
           { session }
@@ -437,12 +441,12 @@ class OrdersService {
       ? { customer_id: new ObjectId(customerOrGuestId) }
       : { guest_id: new ObjectId(customerOrGuestId) }
 
-    // Find order groups that need to be paid
+    // Find order groups that need to be paid (exclude already Paid orders)
     const orderGroups = await databaseService.orderGroups
       .find({
         ...matchCondition,
         status: {
-          $in: [OrderStatus.Pending, OrderStatus.Processing, OrderStatus.Delivered, OrderStatus.Paid]
+          $in: [OrderStatus.Pending, OrderStatus.Processing, OrderStatus.Delivered]
         }
       })
       .toArray()
@@ -459,11 +463,13 @@ class OrdersService {
     try {
       session.startTransaction()
 
-      // Update order groups
+      const orderGroupIds = orderGroups.map((og) => og._id)
+
+      // Update order groups and individual orders concurrently within transaction
       await Promise.all([
-        await databaseService.orderGroups.updateMany(
+        databaseService.orderGroups.updateMany(
           {
-            _id: { $in: orderGroups.map((og) => og._id) }
+            _id: { $in: orderGroupIds }
           },
           {
             $set: {
@@ -473,9 +479,9 @@ class OrdersService {
           },
           { session }
         ),
-        await databaseService.orders.updateMany(
+        databaseService.orders.updateMany(
           {
-            order_group_id: { $in: orderGroups.map((og) => og._id) }
+            order_group_id: { $in: orderGroupIds }
           },
           {
             $set: {
@@ -488,20 +494,17 @@ class OrdersService {
         )
       ])
 
-      // Update individual orders
+      // Read post-update order groups within the same transaction session
+      const orderGroupsResult = await this.getOrderGroupsByIds(orderGroupIds, session)
 
-      // Get updated order groups with complete information
-      const orderGroupsResult = await this.getOrderGroupsByIds(orderGroups.map((og) => og._id))
+      const tableNumbers = Array.from(
+        new Set(orderGroupsResult.map((og) => og.table_number).filter((n): n is number => typeof n === 'number'))
+      )
 
-      await Promise.all([
-        await databaseService.tables.updateOne(
-          { number: orderGroupsResult[0].table_number },
-          { $set: { status: TableStatus.Available }, $currentDate: { updated_at: true } },
-          { session }
-        ),
-        await databaseService.deliveries.updateMany(
+      const postPayOps: Promise<unknown>[] = [
+        databaseService.deliveries.updateMany(
           {
-            order_group_id: { $in: orderGroupsResult.map((og) => og._id) }
+            order_group_id: { $in: orderGroupIds }
           },
           {
             $set: {
@@ -511,7 +514,19 @@ class OrdersService {
           },
           { session }
         )
-      ])
+      ]
+
+      if (tableNumbers.length > 0) {
+        postPayOps.push(
+          databaseService.tables.updateMany(
+            { number: { $in: tableNumbers } },
+            { $set: { status: TableStatus.Available, current_customer_id: null }, $currentDate: { updated_at: true } },
+            { session }
+          )
+        )
+      }
+
+      await Promise.all(postPayOps)
 
       await session.commitTransaction()
 
@@ -1048,10 +1063,16 @@ class OrdersService {
     }
 
     if (orderGroupStatus) {
-      await databaseService.orderGroups.updateOne(
-        { _id: new ObjectId(orderGroupId) },
-        { $set: { status: orderGroupStatus, updated_at: new Date() } }
-      )
+      await Promise.all([
+        databaseService.orderGroups.updateOne(
+          { _id: new ObjectId(orderGroupId) },
+          { $set: { status: orderGroupStatus, updated_at: new Date() } }
+        ),
+        databaseService.orders.updateMany(
+          { order_group_id: new ObjectId(orderGroupId), status: { $ne: OrderStatus.Paid } },
+          { $set: { status: orderGroupStatus, updated_at: new Date() } }
+        )
+      ])
     }
 
     const updatedOrderGroup = await this.getOrderGroupDetail(orderGroupId)
@@ -1067,10 +1088,11 @@ class OrdersService {
     }
   }
 
-  async getOrderGroupsByIds(orderGroupIds: ObjectId[]) {
+  async getOrderGroupsByIds(orderGroupIds: ObjectId[], session?: ClientSession) {
     return await databaseService.orderGroups
-      .aggregate([
-        { $match: { _id: { $in: orderGroupIds } } },
+      .aggregate(
+        [
+          { $match: { _id: { $in: orderGroupIds } } },
         {
           $lookup: {
             from: 'orders',
@@ -1185,7 +1207,9 @@ class OrdersService {
             }
           }
         }
-      ])
+        ],
+        session ? { session } : undefined
+      )
       .toArray()
   }
 }

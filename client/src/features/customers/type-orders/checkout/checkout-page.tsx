@@ -40,7 +40,7 @@ interface CartItem {
 // Payment methods moved to orders page (final step)
 
 export default function CheckoutPage() {
-  const { data } = useDishListQuery()
+  const { data, isLoading: isDishesLoading } = useDishListQuery()
   const { data: accountData } = useAccountMe()
   const dishes = useMemo(() => data?.payload.result || [], [data])
   const createOrder = useCreateOrderMutation()
@@ -140,7 +140,7 @@ export default function CheckoutPage() {
 
   // Load cart and table data
   useEffect(() => {
-    if (!dishes || dishes.length === 0) return
+    if (isDishesLoading) return
 
     const loadCartData = () => {
       try {
@@ -148,9 +148,18 @@ export default function CheckoutPage() {
         if (storedCart) {
           const parsedCart = JSON.parse(storedCart)
 
-          // Nếu là object { dishId: quantity }
-          if (parsedCart && typeof parsedCart === 'object' && !Array.isArray(parsedCart)) {
-            const validatedCart = Object.entries(parsedCart)
+          // Support both object format { [dishId]: quantity } and legacy CartItem[]
+          const cartEntries: Array<[string, number]> =
+            parsedCart && typeof parsedCart === 'object' && !Array.isArray(parsedCart)
+              ? Object.entries(parsedCart).map(([dishId, qty]) => [dishId, Number(qty) || 1])
+              : Array.isArray(parsedCart)
+                ? parsedCart
+                    .filter((item) => item && typeof item === 'object' && (item.dishId || item.id))
+                    .map((item) => [String(item.dishId || item.id), Number(item.quantity) || 1])
+                : []
+
+          if (cartEntries.length > 0) {
+            const validatedCart = cartEntries
               .map(([dishId, quantity]) => {
                 const dish = dishes.find((d) => d._id === dishId)
                 if (!dish) return null
@@ -161,7 +170,7 @@ export default function CheckoutPage() {
                   name: dish.name,
                   price: dish.price,
                   image: dish.image || '/placeholder-dish.jpg',
-                  quantity: Number(quantity) || 1
+                  quantity: Math.max(1, quantity)
                 }
               })
               .filter((item): item is CartItem => item !== null)
@@ -187,17 +196,25 @@ export default function CheckoutPage() {
     }
 
     loadCartData()
-  }, [orderType, router, dishes])
+  }, [orderType, router, dishes, isDishesLoading])
 
   // Calculate totals
   const subtotal = cartItems.reduce((sum, item) => sum + item.price * item.quantity, 0)
   const deliveryFee = orderType === 'delivery' ? 15000 : 0
   const total = subtotal + deliveryFee
 
-  // Update cart in localStorage
+  // Update cart in localStorage using { [dishId]: quantity } format expected by menu & checkout
   const updateCartInStorage = (newCartItems: CartItem[]) => {
     try {
-      localStorage.setItem('cart', JSON.stringify(newCartItems))
+      if (newCartItems.length === 0) {
+        localStorage.removeItem('cart')
+        return
+      }
+      const cartMap: Record<string, number> = {}
+      newCartItems.forEach((item) => {
+        cartMap[item.dishId] = item.quantity
+      })
+      localStorage.setItem('cart', JSON.stringify(cartMap))
     } catch (error) {
       console.error('Error saving cart:', error)
     }
@@ -302,7 +319,7 @@ export default function CheckoutPage() {
       <div className='container mx-auto px-4 py-6 max-w-4xl'>
         <div className='text-center py-8'>
           <h1 className='text-2xl font-bold mb-4'>{t('invalidOrderType')}</h1>
-          <Button onClick={() => router.push('/customer/menu')}>{t('backToMenu')}</Button>
+          <Button onClick={() => router.push('/customer/order-type')}>{t('backToMenu')}</Button>
         </div>
       </div>
     )

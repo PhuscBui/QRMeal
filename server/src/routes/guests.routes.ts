@@ -9,6 +9,7 @@ import {
 } from '~/controllers/guests.controller'
 import { accessTokenValidator, refreshTokenValidator } from '~/middlewares/auth.middlewares'
 import { loginGuestValidator } from '~/middlewares/guests.middlewares'
+import { guestCreateOrderValidator } from '~/middlewares/orders.middlewares'
 import { authRateLimiter } from '~/middlewares/rate-limit.middlewares'
 import { wrapRequestHandler } from '~/utils/handlers'
 
@@ -50,7 +51,7 @@ guestsRouter.post('/auth/refresh-token', refreshTokenValidator, wrapRequestHandl
  * Method: POST
  * Request: Body : GuestCreateOrdersBody
  */
-guestsRouter.post('/orders', accessTokenValidator, wrapRequestHandler(guestCreateOrderController))
+guestsRouter.post('/orders', accessTokenValidator, guestCreateOrderValidator, wrapRequestHandler(guestCreateOrderController))
 
 /**
  * Description. Get orders

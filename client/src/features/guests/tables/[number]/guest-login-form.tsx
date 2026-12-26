@@ -114,10 +114,11 @@ export default function GuestLoginForm() {
               </Button>
 
               <Button
+                type='button'
                 variant='outline'
                 className='w-full'
                 disabled={loginMutation.isPending || updateTableStatusMutation.isPending}
-                onClick={() => router.push('/')}
+                onClick={() => router.push('/customer/login')}
               >
                 {t('loginAsCustomer')}
               </Button>

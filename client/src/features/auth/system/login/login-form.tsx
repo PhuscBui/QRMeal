@@ -13,6 +13,7 @@ import { generateSocket, handleErrorApi } from '@/lib/utils'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useEffect } from 'react'
 import { useAppContext } from '@/components/app-provider'
+import { Role } from '@/constants/type'
 import { useTranslations } from 'next-intl'
 
 export default function LoginForm() {
@@ -45,12 +46,20 @@ export default function LoginForm() {
       toast(t('success'), {
         description: result.payload.message
       })
-      setRole(result.payload.result.account.role)
+      const userRole = result.payload.result.account.role
+      setRole(userRole)
       setSocket(generateSocket(result.payload.result.access_token))
-      router.push('/manage/dashboard')
+      if (userRole === Role.Owner) {
+        router.push('/manage/dashboard')
+      } else if (userRole === Role.Employee) {
+        router.push('/manage/orders')
+      } else if (userRole === Role.Customer) {
+        router.push('/customer/order-type')
+      } else {
+        router.push('/')
+      }
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
     } catch (error: any) {
-      console.log(error.payload)
       handleErrorApi({
         error,
         setError: form.setError
@@ -69,9 +78,7 @@ export default function LoginForm() {
           <form
             className='space-y-2 max-w-[600px] flex-shrink-0 w-full'
             noValidate
-            onSubmit={form.handleSubmit(onSubmit, (err) => {
-              console.log(err)
-            })}
+            onSubmit={form.handleSubmit(onSubmit)}
           >
             <div className='grid gap-4'>
               <FormField
@@ -106,7 +113,7 @@ export default function LoginForm() {
                   </FormItem>
                 )}
               />
-              <Button type='submit' className='w-full'>
+              <Button type='submit' className='w-full' disabled={loginMutation.isPending}>
                 {tAuth('login')}
               </Button>
             </div>

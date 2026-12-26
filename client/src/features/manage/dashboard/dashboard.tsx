@@ -51,7 +51,11 @@ export default function Dashboard() {
                 placeholder={t('from')}
                 className='text-sm'
                 value={format(fromDate, 'yyyy-MM-dd HH:mm').replace(' ', 'T')}
-                onChange={(event) => setFromDate(new Date(event.target.value))}
+                onChange={(event) => {
+                  if (!event.target.value) return
+                  const d = new Date(event.target.value)
+                  if (!isNaN(d.getTime())) setFromDate(d)
+                }}
               />
             </div>
             <div className='flex items-center'>
@@ -60,7 +64,11 @@ export default function Dashboard() {
                 type='datetime-local'
                 placeholder={t('to')}
                 value={format(toDate, 'yyyy-MM-dd HH:mm').replace(' ', 'T')}
-                onChange={(event) => setToDate(new Date(event.target.value))}
+                onChange={(event) => {
+                  if (!event.target.value) return
+                  const d = new Date(event.target.value)
+                  if (!isNaN(d.getTime())) setToDate(d)
+                }}
               />
             </div>
             <Button className='h-full' variant={'outline'} onClick={resetDateFilter}>

@@ -32,17 +32,9 @@ import webhooksRouter from '~/routes/webhooks.routes'
 
 initFolder()
 
-databaseService.connect()
-
 const app = express()
 const httpServer = createServer(app)
 const port = envConfig.port
-
-const start = async () => {
-  await initOwnerAccount()
-}
-
-start()
 const allowedOrigins = envConfig.clientUrl
   ? envConfig.clientUrl.split(',').map((u) => u.trim()).filter(Boolean)
   : ['http://localhost:3000']
@@ -89,8 +81,17 @@ app.use('/webhooks', webhooksRouter)
 
 app.use(defaultErrorHandler)
 
-socketService.initialize(httpServer)
+const bootstrap = async () => {
+  await databaseService.connect()
+  await initOwnerAccount()
+  socketService.initialize(httpServer)
 
-httpServer.listen(port, () => {
-  console.log(`Example app listening at http://localhost:${port}`)
+  httpServer.listen(port, () => {
+    console.log(`Server listening at http://localhost:${port}`)
+  })
+}
+
+bootstrap().catch((err) => {
+  console.error('Failed to start server:', err)
+  process.exit(1)
 })

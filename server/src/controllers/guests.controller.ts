@@ -46,6 +46,13 @@ export const loginGuestController = async (
     return
   }
 
+  if (table.status === TableStatus.Available) {
+    await databaseService.tables.updateOne(
+      { number: table_number, status: TableStatus.Available },
+      { $set: { status: TableStatus.Occupied }, $currentDate: { updated_at: true } }
+    )
+  }
+
   res.json({
     message: USERS_MESSAGES.USER_LOGIN_SUCCESS,
     result: result

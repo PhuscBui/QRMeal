@@ -81,7 +81,7 @@ class CategoryService {
     const result = await databaseService.categories.deleteOne({ _id: categoryId })
 
     if (result.deletedCount > 0) {
-      await databaseService.dishes.updateMany({ category_ids: categoryId }, { $pull: { category_ids: categoryId } })
+      await databaseService.dishes.updateMany({ category_id: categoryId }, { $set: { category_id: null } })
     }
 
     return result.deletedCount > 0

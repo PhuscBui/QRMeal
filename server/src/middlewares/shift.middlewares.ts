@@ -58,6 +58,11 @@ const shiftDateSchema: ParamSchema = {
   }
 }
 
+const toMinutes = (time: string): number => {
+  const [hours, minutes] = time.split(':').map(Number)
+  return hours * 60 + minutes
+}
+
 const timeSchema: ParamSchema = {
   notEmpty: {
     errorMessage: SHIFTS_MESSAGES.TIME_IS_REQUIRED
@@ -94,7 +99,7 @@ export const createShiftValidator = validate(
         custom: {
           options: (value, { req }) => {
             const startTime = req.body.start_time
-            if (startTime && value <= startTime) {
+            if (startTime && toMinutes(value) <= toMinutes(startTime)) {
               throw new ErrorWithStatus({
                 message: SHIFTS_MESSAGES.END_TIME_MUST_BE_AFTER_START_TIME,
                 status: HTTP_STATUS.BAD_REQUEST
@@ -123,7 +128,7 @@ export const createShiftRequestValidator = validate(
         custom: {
           options: (value, { req }) => {
             const startTime = req.body.start_time
-            if (startTime && value <= startTime) {
+            if (startTime && toMinutes(value) <= toMinutes(startTime)) {
               throw new ErrorWithStatus({
                 message: SHIFTS_MESSAGES.END_TIME_MUST_BE_AFTER_START_TIME,
                 status: HTTP_STATUS.BAD_REQUEST
@@ -165,7 +170,7 @@ export const updateShiftValidator = validate(
         custom: {
           options: (value, { req }) => {
             const startTime = req.body.start_time
-            if (startTime && value && value <= startTime) {
+            if (startTime && value && toMinutes(value) <= toMinutes(startTime)) {
               throw new ErrorWithStatus({
                 message: SHIFTS_MESSAGES.END_TIME_MUST_BE_AFTER_START_TIME,
                 status: HTTP_STATUS.BAD_REQUEST
@@ -201,7 +206,7 @@ export const updateShiftRequestValidator = validate(
         custom: {
           options: (value, { req }) => {
             const startTime = req.body.start_time
-            if (startTime && value && value <= startTime) {
+            if (startTime && value && toMinutes(value) <= toMinutes(startTime)) {
               throw new ErrorWithStatus({
                 message: SHIFTS_MESSAGES.END_TIME_MUST_BE_AFTER_START_TIME,
                 status: HTTP_STATUS.BAD_REQUEST

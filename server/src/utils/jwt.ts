@@ -34,7 +34,7 @@ export const verifyToken = ({
   return new Promise<TokenPayload>((resolve, reject) => {
     jwt.verify(token, secretOrPublicKey, (err, decoded) => {
       if (err) {
-        throw reject(err)
+        return reject(err)
       } else {
         resolve(decoded as TokenPayload)
       }

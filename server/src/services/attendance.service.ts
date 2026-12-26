@@ -12,20 +12,33 @@ interface GetAttendanceQuery {
   limit?: string
 }
 
+const RESTAURANT_TZ_OFFSET_MS = Number(process.env.RESTAURANT_TZ_OFFSET_MINUTES ?? 420) * 60 * 1000
+
+const getRestaurantDayBounds = (date: Date) => {
+  const shifted = new Date(date.getTime() + RESTAURANT_TZ_OFFSET_MS)
+  const y = shifted.getUTCFullYear()
+  const m = shifted.getUTCMonth()
+  const d = shifted.getUTCDate()
+  return {
+    start: new Date(Date.UTC(y, m, d, 0, 0, 0, 0) - RESTAURANT_TZ_OFFSET_MS),
+    end: new Date(Date.UTC(y, m, d, 23, 59, 59, 999) - RESTAURANT_TZ_OFFSET_MS),
+    year: y,
+    month: m,
+    day: d
+  }
+}
+
 class AttendanceService {
   private calculateStatus(checkInTime: Date, shiftStartTime?: string): 'on_time' | 'late' {
     if (!shiftStartTime) return 'on_time'
 
     const [shiftHour, shiftMinute] = shiftStartTime.split(':').map(Number)
-    const shiftDateTime = new Date(checkInTime)
-    shiftDateTime.setHours(shiftHour, shiftMinute, 0, 0)
+    const { year, month, day } = getRestaurantDayBounds(checkInTime)
+    const shiftTimeMs = Date.UTC(year, month, day, shiftHour, shiftMinute, 0, 0) - RESTAURANT_TZ_OFFSET_MS
 
     // Allow 15 minutes grace period
-    const gracePeriod = 15 * 60 * 1000 // 15 minutes in milliseconds
-    const checkInTimeMs = checkInTime.getTime()
-    const shiftTimeMs = shiftDateTime.getTime()
-
-    if (checkInTimeMs <= shiftTimeMs + gracePeriod) {
+    const gracePeriod = 15 * 60 * 1000
+    if (checkInTime.getTime() <= shiftTimeMs + gracePeriod) {
       return 'on_time'
     }
     return 'late'
@@ -33,11 +46,9 @@ class AttendanceService {
 
   async checkIn(staffId: string, shiftId?: string) {
     const now = new Date()
-    
-    // Check if already checked in today
-    // Use UTC to avoid timezone issues
-    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0))
-    const todayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999))
+
+    // Check if already checked in today in the restaurant's timezone
+    const { start: todayStart, end: todayEnd } = getRestaurantDayBounds(now)
 
     const existingAttendance = await databaseService.attendances.findOne({
       staff_id: new ObjectId(staffId),
@@ -76,11 +87,9 @@ class AttendanceService {
         })
       }
 
-      // Check if shift is for today
-      const shiftDate = new Date(foundShift.shift_date)
-      const shiftDateStart = new Date(Date.UTC(shiftDate.getUTCFullYear(), shiftDate.getUTCMonth(), shiftDate.getUTCDate(), 0, 0, 0, 0))
-      const shiftDateEnd = new Date(Date.UTC(shiftDate.getUTCFullYear(), shiftDate.getUTCMonth(), shiftDate.getUTCDate(), 23, 59, 59, 999))
-      
+      // Check if shift is for today in the restaurant's timezone
+      const { start: shiftDateStart, end: shiftDateEnd } = getRestaurantDayBounds(new Date(foundShift.shift_date))
+
       if (now < shiftDateStart || now > shiftDateEnd) {
         throw new ErrorWithStatus({
           message: 'Ca làm việc không phải của ngày hôm nay.',
@@ -329,9 +338,7 @@ class AttendanceService {
 
   async getTodayAttendance(staffId: string) {
     const now = new Date()
-    // Use UTC to avoid timezone issues
-    const todayStart = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 0, 0, 0, 0))
-    const todayEnd = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), 23, 59, 59, 999))
+    const { start: todayStart, end: todayEnd } = getRestaurantDayBounds(now)
 
     const attendance = await databaseService.attendances.findOne({
       staff_id: new ObjectId(staffId),

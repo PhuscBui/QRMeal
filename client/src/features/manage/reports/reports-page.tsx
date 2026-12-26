@@ -49,7 +49,11 @@ export default function ReportsPage() {
                   type='datetime-local'
                   className='text-sm'
                   value={format(fromDate, 'yyyy-MM-dd HH:mm').replace(' ', 'T')}
-                  onChange={(event) => setFromDate(new Date(event.target.value))}
+                  onChange={(event) => {
+                    if (!event.target.value) return
+                    const d = new Date(event.target.value)
+                    if (!isNaN(d.getTime())) setFromDate(d)
+                  }}
                 />
               </div>
               <div className='flex items-center gap-2'>
@@ -58,7 +62,11 @@ export default function ReportsPage() {
                   type='datetime-local'
                   className='text-sm'
                   value={format(toDate, 'yyyy-MM-dd HH:mm').replace(' ', 'T')}
-                  onChange={(event) => setToDate(new Date(event.target.value))}
+                  onChange={(event) => {
+                    if (!event.target.value) return
+                    const d = new Date(event.target.value)
+                    if (!isNaN(d.getTime())) setToDate(d)
+                  }}
                 />
               </div>
               <Button variant='outline' onClick={resetDateFilter}>

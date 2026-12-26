@@ -1,6 +1,8 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 import envConfig from "@/config";
+import { Role } from "@/constants/type";
 import {
+  decodeToken,
   getAccessTokenFromLocalStorage,
   normalizePath,
   removeTokensFromLocalStorage,
@@ -126,7 +128,15 @@ const request = async <Response>(
     body,
     method,
   });
-  const payload: Response = await res.json();
+  const text = await res.text();
+  let payload: Response = null as Response;
+  if (text) {
+    try {
+      payload = JSON.parse(text);
+    } catch {
+      payload = { message: text } as unknown as Response;
+    }
+  }
   const data = {
     status: res.status,
     payload,
@@ -143,7 +153,14 @@ const request = async <Response>(
     } else if (res.status === AUTHENTICATION_ERROR_STATUS) {
       if (isClient) {
         if (!clientLogoutRequest) {
-          clientLogoutRequest = fetch("/api/auth/logout", {
+          const currentToken = getAccessTokenFromLocalStorage();
+          const currentRole = currentToken ? decodeToken(currentToken)?.role : undefined;
+          const logoutEndpoint = currentRole === Role.Guest ? "/api/guest/auth/logout" : "/api/auth/logout";
+          const localePrefix = location.pathname.match(/^\/(vi|en)(?=\/|$)/)?.[0] ?? "";
+          const isCustomerPath = location.pathname.replace(/^\/(vi|en)(?=\/|$)/, "").startsWith("/customer");
+          const loginUrl = `${localePrefix}${isCustomerPath ? "/customer/login" : "/login"}`;
+
+          clientLogoutRequest = fetch(logoutEndpoint, {
             method: "POST",
             body: null, // Logout sẽ cho phép luôn luôn thành công
             headers: {
@@ -157,20 +174,15 @@ const request = async <Response>(
           } finally {
             removeTokensFromLocalStorage();
             clientLogoutRequest = null;
-            // Redirect về trang login có thể dẫn đến loop vô hạn
-            // Nếu không không được xử lý đúng cách
-            // Vì nếu rơi vào trường hợp tại trang Login, chúng ta có gọi các API cần access token
-            // Mà access token đã bị xóa thì nó lại nhảy vào đây, và cứ thế nó sẽ bị lặp
-            location.href = "/login";
+            location.href = loginUrl;
           }
+        } else {
+          await clientLogoutRequest.catch(() => {});
         }
+        throw new HttpError(data);
       } else {
-        // Đây là trường hợp khi mà vẫn còn access token (còn hạn)
-        // Và gọi API ở Next.js Server (Route Handler , Server Component) đến Server Backend
-        const access_token = (options?.headers as any)?.Authorization.split(
-          "Bearer "
-        )[1];
-        redirect(`/logout?accessToken=${access_token}`);
+        // Server-side 401: redirect to logout without leaking accessToken in URL
+        redirect("/logout");
       }
     } else {
       throw new HttpError(data);

@@ -79,7 +79,7 @@ class GuestsService {
   async logout(refresh_token: string) {
     const guest = await databaseService.guests.findOne({ refresh_token: refresh_token })
     await Promise.all([
-      await databaseService.guests.updateOne(
+      databaseService.guests.updateOne(
         { refresh_token: refresh_token },
         {
           $set: {
@@ -89,12 +89,22 @@ class GuestsService {
           $currentDate: { updated_at: true }
         }
       ),
-      await databaseService.refreshTokens.deleteOne({ token: refresh_token }),
-      await databaseService.tables.updateOne(
-        { number: guest?.table_number || -1 },
-        { $set: { status: TableStatus.Available, reservation: null }, $currentDate: { updated_at: true } }
-      )
+      databaseService.refreshTokens.deleteOne({ token: refresh_token })
     ])
+
+    if (guest?.table_number) {
+      const otherActiveGuests = await databaseService.guests.countDocuments({
+        table_number: guest.table_number,
+        _id: { $ne: guest._id },
+        refresh_token: { $ne: null }
+      })
+      if (otherActiveGuests === 0) {
+        await databaseService.tables.updateOne(
+          { number: guest.table_number },
+          { $set: { status: TableStatus.Available, reservation: null }, $currentDate: { updated_at: true } }
+        )
+      }
+    }
 
     return {
       message: USERS_MESSAGES.USER_LOGOUT_SUCCESS
@@ -114,17 +124,16 @@ class GuestsService {
   }) {
     const [access_token, new_refresh_token] = await Promise.all([
       this.signAccessToken(account_id, role),
-      this.signRefreshToken(account_id, role, exp),
-      databaseService.refreshTokens.deleteOne({ token: refresh_token })
+      this.signRefreshToken(account_id, role, exp)
     ])
     const { iat, exp: new_exp } = await this.decodeRefreshToken(new_refresh_token)
 
     await Promise.all([
-      await databaseService.refreshTokens.deleteOne({ token: refresh_token }),
-      await databaseService.refreshTokens.insertOne(
+      databaseService.refreshTokens.deleteOne({ token: refresh_token }),
+      databaseService.refreshTokens.insertOne(
         new RefreshToken({ account_id: new ObjectId(account_id), token: new_refresh_token, iat: iat, exp: new_exp })
       ),
-      await databaseService.guests.updateOne(
+      databaseService.guests.updateOne(
         { _id: new ObjectId(account_id) },
         {
           $set: {

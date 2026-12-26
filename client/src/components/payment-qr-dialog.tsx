@@ -38,6 +38,15 @@ export default function SepayPaymentDialog({
     paymentInfo?.payment_id ? { payment_id: paymentInfo.payment_id, enabled: open } : { payment_id: '', enabled: false }
   )
 
+  // Reset dialog state whenever opened for a new/reopened payment
+  useEffect(() => {
+    if (open) {
+      setPaymentStatus('pending')
+      setTimeRemaining(600)
+      setCopied(null)
+    }
+  }, [open, paymentInfo?.payment_id])
+
   // Socket event listener for real-time payment updates
   useEffect(() => {
     if (!open || !paymentInfo) return

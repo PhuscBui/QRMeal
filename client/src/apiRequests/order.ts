@@ -44,11 +44,35 @@ const orderApiRequest = {
   
   // Get orders by type
   getDineInOrders: (queryParams?: Omit<GetOrdersQueryParamsType, 'order_type'>) =>
-    http.get<GetOrdersResType>('/orders?' + queryString.stringify({ ...queryParams, order_type: 'dine-in' })),
+    http.get<GetOrdersResType>(
+      '/orders?' +
+        queryString.stringify({
+          ...queryParams,
+          fromDate: queryParams?.fromDate?.toISOString(),
+          toDate: queryParams?.toDate?.toISOString(),
+          order_type: 'dine-in'
+        })
+    ),
   getTakeawayOrders: (queryParams?: Omit<GetOrdersQueryParamsType, 'order_type'>) =>
-    http.get<GetOrdersResType>('/orders?' + queryString.stringify({ ...queryParams, order_type: 'takeaway' })),
+    http.get<GetOrdersResType>(
+      '/orders?' +
+        queryString.stringify({
+          ...queryParams,
+          fromDate: queryParams?.fromDate?.toISOString(),
+          toDate: queryParams?.toDate?.toISOString(),
+          order_type: 'takeaway'
+        })
+    ),
   getDeliveryOrders: (queryParams?: Omit<GetOrdersQueryParamsType, 'order_type'>) =>
-    http.get<GetOrdersResType>('/orders?' + queryString.stringify({ ...queryParams, order_type: 'delivery' }))
+    http.get<GetOrdersResType>(
+      '/orders?' +
+        queryString.stringify({
+          ...queryParams,
+          fromDate: queryParams?.fromDate?.toISOString(),
+          toDate: queryParams?.toDate?.toISOString(),
+          order_type: 'delivery'
+        })
+    )
 }
 
 export default orderApiRequest

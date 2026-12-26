@@ -11,6 +11,8 @@ class PromotionsService {
   async createPromotion(promotion: CreatePromotionReqBody) {
     const promotionData = {
       ...promotion,
+      start_date: new Date(promotion.start_date),
+      end_date: new Date(promotion.end_date),
       conditions: promotion.conditions
         ? {
             ...promotion.conditions,
@@ -42,6 +44,8 @@ class PromotionsService {
   async updatePromotion(id: string, promotion: UpdatePromotionReqBody) {
     const promotionData = {
       ...promotion,
+      ...(promotion.start_date !== undefined ? { start_date: new Date(promotion.start_date) } : {}),
+      ...(promotion.end_date !== undefined ? { end_date: new Date(promotion.end_date) } : {}),
       conditions: promotion.conditions
         ? {
             ...promotion.conditions,

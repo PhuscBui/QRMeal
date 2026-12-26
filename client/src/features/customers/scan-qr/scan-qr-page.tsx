@@ -26,25 +26,9 @@ export default function ScanQRPage() {
 
   const tables = useMemo(() => data?.payload.result || [], [data])
 
-  const startScanning = async () => {
-    try {
-      setError(null)
-      setIsScanning(true)
-
-      const stream = await navigator.mediaDevices.getUserMedia({
-        video: {
-          facingMode: 'environment' // Use back camera on mobile
-        }
-      })
-
-      if (videoRef.current) {
-        videoRef.current.srcObject = stream
-      }
-    } catch (err) {
-      console.error('Error accessing camera:', err)
-      setError(t('errorCamera'))
-      setIsScanning(false)
-    }
+  const startScanning = () => {
+    setError(null)
+    setIsScanning(true)
   }
 
   const stopScanning = useCallback(() => {
@@ -72,10 +56,11 @@ export default function ScanQRPage() {
           try {
             const url = new URL(data)
 
-            // Extract table ID from path (e.g., /tables/1 -> tableId = "1")
+            // Extract table number from path (supports /tables/1, /vi/tables/1, /en/tables/1)
             const pathSegments = url.pathname.split('/').filter(Boolean)
-            if (pathSegments.length >= 2 && pathSegments[0] === 'tables') {
-              tableNumber = parseInt(pathSegments[1], 10)
+            const tablesIdx = pathSegments.indexOf('tables')
+            if (tablesIdx !== -1 && pathSegments[tablesIdx + 1]) {
+              tableNumber = parseInt(pathSegments[tablesIdx + 1], 10)
             }
 
             // Extract token from query parameters
@@ -175,21 +160,36 @@ export default function ScanQRPage() {
 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       let controls: any
+      let cancelled = false
+      const videoEl = videoRef.current
 
-      codeReader.decodeFromVideoDevice(undefined, videoRef.current, (result, error, ctrl) => {
-        controls = ctrl // giữ lại instance điều khiển
-        if (result) {
-          handleQRCodeDetected(result.getText())
-        }
-      })
+      codeReader
+        .decodeFromVideoDevice(undefined, videoEl, (result, _error, ctrl) => {
+          controls = ctrl // giữ lại instance điều khiển
+          if (result) {
+            handleQRCodeDetected(result.getText())
+          }
+        })
+        .catch(() => {
+          if (!cancelled) {
+            setError(t('errorCamera'))
+            setIsScanning(false)
+          }
+        })
 
       return () => {
+        cancelled = true
         if (controls) {
           controls.stop()
         }
+        if (videoEl?.srcObject) {
+          const stream = videoEl.srcObject as MediaStream
+          stream.getTracks().forEach((track) => track.stop())
+          videoEl.srcObject = null
+        }
       }
     }
-  }, [isScanning, handleQRCodeDetected])
+  }, [isScanning, handleQRCodeDetected, t])
 
   return (
     <div className='container mx-auto px-4 py-8 max-w-2xl'>
@@ -213,7 +213,7 @@ export default function ScanQRPage() {
             <p className='text-green-700 dark:text-green-300 mb-4'>{t('redirecting')}</p>
             <div className='text-sm text-green-600 dark:text-green-400 space-y-1'>
               {(() => {
-                const table = tables.find((t) => t._id === scannedData)
+                const table = tables.find((t) => t.number.toString() === scannedData)
                 if (!table) return null
 
                 return (

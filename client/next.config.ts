@@ -28,10 +28,16 @@ const nextConfig: NextConfig = {
         pathname: '/**',
         port: '',
         search: ''
+      },
+      {
+        protocol: 'https',
+        hostname: 'img.freepik.com',
+        pathname: '/**'
       }
     ],
     dangerouslyAllowSVG: true,
-    domains: ['placehold.co', 'img.freepik.com']
+    contentDispositionType: 'attachment',
+    contentSecurityPolicy: "default-src 'self'; script-src 'none'; sandbox;"
   }
 }
 

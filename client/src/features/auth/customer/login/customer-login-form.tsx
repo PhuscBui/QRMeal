@@ -35,7 +35,7 @@ export default function CustomerLoginForm() {
       const result = await loginMutation.mutateAsync(values)
       setRole(result.payload.result.account.role)
       setSocket(generateSocket(result.payload.result.access_token))
-      router.push('/guest/menu')
+      router.push('/customer/order-type')
     } catch (error) {
       handleErrorApi({
         error,
@@ -54,7 +54,7 @@ export default function CustomerLoginForm() {
           <form
             className='space-y-2 max-w-[600px] flex-shrink-0 w-full'
             noValidate
-            onSubmit={form.handleSubmit(onSubmit, console.log)}
+            onSubmit={form.handleSubmit(onSubmit)}
           >
             <div className='grid gap-4'>
               <FormField

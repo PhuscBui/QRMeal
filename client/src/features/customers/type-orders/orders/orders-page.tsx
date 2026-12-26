@@ -438,16 +438,15 @@ export default function OrdersPage() {
   }
 
   const handleReorder = (orderGroup: GetOrderDetailResType['result']) => {
-    console.log('Reordering:', orderGroup)
-    // Redirect to menu with pre-selected items
-    const items = orderGroup.orders.map((order) => ({
-      dish_id: order.dish_snapshot._id,
-      quantity: order.quantity
-    }))
-
-    // Store in localStorage for cart restoration
-    localStorage.setItem('reorderItems', JSON.stringify(items))
-    router.push('/menu')
+    const cartMap: Record<string, number> = {}
+    orderGroup.orders.forEach((order) => {
+      const dishId = order.dish_snapshot.dish_id || order.dish_snapshot._id
+      if (dishId) {
+        cartMap[dishId] = (cartMap[dishId] || 0) + order.quantity
+      }
+    })
+    localStorage.setItem('cart', JSON.stringify(cartMap))
+    router.push(`/customer/${orderType}/menu`)
   }
 
   // Updated to handle both single and multiple orders
@@ -785,7 +784,7 @@ export default function OrdersPage() {
               <p className='text-muted-foreground mb-4'>
                 {searchQuery ? t('noMatchingOrders') : t('noOrdersInCategory')}
               </p>
-              <Button onClick={() => router.push('/menu')}>{t('orderNow')}</Button>
+              <Button onClick={() => router.push(`/customer/${orderType}/menu`)}>{t('orderNow')}</Button>
             </CardContent>
           </Card>
         ) : (

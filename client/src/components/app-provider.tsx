@@ -64,12 +64,12 @@ export default function AppProvider({ children }: { children: React.ReactNode })
   //   }
   // }, []);
 
-  const setRole = (role?: RoleType | undefined) => {
+  const setRole = useCallback((role?: RoleType | undefined) => {
     setRoleState(role)
     if (!role) {
       removeTokensFromLocalStorage()
     }
-  }
+  }, [])
 
   const isAuth = Boolean(role)
 

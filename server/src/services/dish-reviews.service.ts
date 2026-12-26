@@ -44,8 +44,8 @@ class DishReviewService {
   }
 
   async getDishReviewsByDish(dishId: string, query: GetDishReviewsQuery) {
-    const limit = typeof query.limit === 'number' ? query.limit : 10
-    const page = typeof query.page === 'number' ? query.page : 1
+    const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100)
+    const page = Math.max(Number(query.page) || 1, 1)
     const skip = (page - 1) * limit
 
     const match: Record<string, unknown> = { dish_id: new ObjectId(dishId) }
@@ -181,8 +181,8 @@ class DishReviewService {
   }
 
   async getAllDishReviews(query: GetDishReviewsQuery) {
-    const limit = typeof query.limit === 'string' ? Number(query.limit) : typeof query.limit === 'number' ? query.limit : 10
-    const page = typeof query.page === 'string' ? Number(query.page) : typeof query.page === 'number' ? query.page : 1
+    const limit = Math.min(Math.max(Number(query.limit) || 10, 1), 100)
+    const page = Math.max(Number(query.page) || 1, 1)
     const skip = (page - 1) * limit
 
     const match: Record<string, unknown> = {}
@@ -190,7 +190,8 @@ class DishReviewService {
       match.rating = Number(query.rating)
     }
 
-    const sortBy = query.sortBy || 'created_at'
+    const ALLOWED_SORT_FIELDS = new Set(['created_at', 'rating', 'updated_at'])
+    const sortBy = query.sortBy && ALLOWED_SORT_FIELDS.has(query.sortBy) ? query.sortBy : 'created_at'
     const sortOrder = query.sortOrder === 'asc' ? 1 : -1
 
     const pipeline = [

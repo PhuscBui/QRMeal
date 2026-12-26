@@ -53,9 +53,11 @@ const authApiRequest = {
         baseUrl: "",
       }
     );
-    const result = await this.refreshTokenRequest;
-    this.refreshTokenRequest = null;
-    return result;
+    try {
+      return await this.refreshTokenRequest;
+    } finally {
+      this.refreshTokenRequest = null;
+    }
   },
 };
 

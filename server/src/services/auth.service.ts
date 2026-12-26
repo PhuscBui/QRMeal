@@ -53,22 +53,29 @@ class AuthService {
   async logout(role: string, refresh_token: string) {
     if (role === Role.Guest) {
       const guest = await databaseService.guests.findOne({ refresh_token: refresh_token })
-      await Promise.all([
-        await databaseService.guests.updateOne(
-          { refresh_token: refresh_token },
-          {
-            $set: {
-              refresh_token: null,
-              refresh_token_exp: null
-            },
-            $currentDate: { updated_at: true }
-          }
-        ),
-        await databaseService.tables.updateOne(
-          { number: guest?.table_number || -1 },
-          { $set: { status: TableStatus.Available, reservation: null }, $currentDate: { updated_at: true } }
-        )
-      ])
+      await databaseService.guests.updateOne(
+        { refresh_token: refresh_token },
+        {
+          $set: {
+            refresh_token: null,
+            refresh_token_exp: null
+          },
+          $currentDate: { updated_at: true }
+        }
+      )
+      if (guest?.table_number) {
+        const otherActiveGuests = await databaseService.guests.countDocuments({
+          table_number: guest.table_number,
+          _id: { $ne: guest._id },
+          refresh_token: { $ne: null }
+        })
+        if (otherActiveGuests === 0) {
+          await databaseService.tables.updateOne(
+            { number: guest.table_number },
+            { $set: { status: TableStatus.Available, reservation: null }, $currentDate: { updated_at: true } }
+          )
+        }
+      }
     }
     await databaseService.refreshTokens.deleteOne({ token: refresh_token })
     return {
@@ -89,14 +96,15 @@ class AuthService {
   }) {
     const [access_token, new_refresh_token] = await Promise.all([
       this.signAccessToken(account_id, role),
-      this.signRefreshToken(account_id, role, exp),
-      databaseService.refreshTokens.deleteOne({ token: refresh_token })
+      this.signRefreshToken(account_id, role, exp)
     ])
     const { iat, exp: new_exp } = await this.decodeRefreshToken(new_refresh_token)
-    await databaseService.refreshTokens.deleteOne({ token: refresh_token })
-    await databaseService.refreshTokens.insertOne(
-      new RefreshToken({ account_id: new ObjectId(account_id), token: new_refresh_token, iat: iat, exp: new_exp })
-    )
+    await Promise.all([
+      databaseService.refreshTokens.deleteOne({ token: refresh_token }),
+      databaseService.refreshTokens.insertOne(
+        new RefreshToken({ account_id: new ObjectId(account_id), token: new_refresh_token, iat: iat, exp: new_exp })
+      )
+    ])
     return { access_token, refresh_token: new_refresh_token }
   }
 }

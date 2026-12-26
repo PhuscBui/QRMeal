@@ -44,7 +44,7 @@ class RevenuesService {
       new Revenue({
         guest_id: revenue.guest_id,
         guest_phone: revenue.guest_phone,
-        total_amount: revenue.total_amount,
+        total_amount: Number(revenue.total_amount),
         customer_id: revenue.customer_id
       })
     )

@@ -1,5 +1,4 @@
 import Layout from '@/app/[locale]/(public)/layout'
-import ChatWidget from '@/components/chat-widget'
 
 import React from 'react'
 
@@ -10,10 +9,7 @@ export default function GuestLayout({
 }>) {
   return (
     <div>
-      <Layout>
-        {' '}
-        {children} <ChatWidget />{' '}
-      </Layout>
+      <Layout>{children}</Layout>
     </div>
   )
 }

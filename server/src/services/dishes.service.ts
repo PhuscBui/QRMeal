@@ -128,13 +128,14 @@ class DishesService {
     console.log('Raw keywords:', rawKeywords)
     console.log('Expanded keywords:', expandedKeywords)
 
+    const escapeRegex = (str: string) => str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+    const exactRegexes = expandedKeywords.map((k) => new RegExp(`^${escapeRegex(k)}$`, 'i'))
+    const partialRegexes = expandedKeywords.map((k) => new RegExp(escapeRegex(k), 'i'))
+
     // Chiến lược 1: Tìm chính xác (exact match) - ưu tiên cao
     const exactMatches = await databaseService.dishes
       .find({
-        $or: [
-          { name: { $in: expandedKeywords.map((k) => new RegExp(`^${k}$`, 'i')) } },
-          { name_en: { $in: expandedKeywords.map((k) => new RegExp(`^${k}$`, 'i')) } }
-        ]
+        name: { $in: exactRegexes }
       })
       .limit(maxResults)
       .toArray()
@@ -153,11 +154,8 @@ class DishesService {
     const partialMatches = await databaseService.dishes
       .find({
         $or: [
-          { name: { $in: expandedKeywords.map((k) => new RegExp(k, 'i')) } },
-          { name_en: { $in: expandedKeywords.map((k) => new RegExp(k, 'i')) } },
-          { description: { $in: expandedKeywords.map((k) => new RegExp(k, 'i')) } },
-          { tags: { $in: expandedKeywords } },
-          { category: { $in: expandedKeywords } }
+          { name: { $in: partialRegexes } },
+          { description: { $in: partialRegexes } }
         ]
       })
       .limit(maxResults * 2)
@@ -171,13 +169,13 @@ class DishesService {
     const scoredDishes = uniqueDishes.map((dish) => {
       let score = 0
       const dishName = dish.name.toLowerCase()
-      const dishNameEn = dish.name?.toLowerCase() || ''
+      const dishDescription = dish.description?.toLowerCase() || ''
 
       expandedKeywords.forEach((keyword) => {
-        if (dishName === keyword || dishNameEn === keyword) score += 10
-        else if (dishName.includes(keyword)) score += 5
-        else if (dishNameEn.includes(keyword)) score += 5
-        else if (dish.description?.includes(keyword)) score += 3
+        const lowerKw = keyword.toLowerCase()
+        if (dishName === lowerKw) score += 10
+        else if (dishName.includes(lowerKw)) score += 5
+        else if (dishDescription.includes(lowerKw)) score += 3
       })
 
       return { dish, score }

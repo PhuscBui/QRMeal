@@ -19,9 +19,9 @@ import { wrapRequestHandler } from '~/utils/handlers'
 
 const promotionsRoutes = Router()
 
-promotionsRoutes.get('', getPromotionsController)
+promotionsRoutes.get('', wrapRequestHandler(getPromotionsController))
 
-promotionsRoutes.get('/:promotionId', promotionIdValidator, getPromotionDetailController)
+promotionsRoutes.get('/:promotionId', promotionIdValidator, wrapRequestHandler(getPromotionDetailController))
 
 promotionsRoutes.post(
   '',

@@ -44,9 +44,11 @@ const guestApiRequest = {
     this.refreshTokenRequest = http.post<RefreshTokenResType>('/api/guest/auth/refresh-token', null, {
       baseUrl: ''
     })
-    const result = await this.refreshTokenRequest
-    this.refreshTokenRequest = null
-    return result
+    try {
+      return await this.refreshTokenRequest
+    } finally {
+      this.refreshTokenRequest = null
+    }
   },
   order: (body: GuestCreateOrdersBodyType) => http.post<GuestCreateOrdersResType>('/guest/orders', body),
   getOrderList: () => http.get<GuestGetOrdersResType>('/guest/orders'),

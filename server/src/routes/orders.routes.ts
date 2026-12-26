@@ -13,6 +13,12 @@ import {
 import { isEmployeeValidator } from '~/middlewares/account.middlewares'
 import { accessTokenValidator } from '~/middlewares/auth.middlewares'
 import {
+  createOrderGroupValidator,
+  payOrdersValidator,
+  updateDeliveryStatusValidator,
+  updateOrderValidator
+} from '~/middlewares/orders.middlewares'
+import {
   checkOrderOwnership,
   createPaymentLinkValidator,
   orderGroupIdsQueryValidator,
@@ -23,7 +29,7 @@ import { wrapRequestHandler } from '~/utils/handlers'
 const ordersRouter = Router()
 
 // Create order group (can be dine-in or delivery)
-ordersRouter.post('', accessTokenValidator, wrapRequestHandler(createOrderGroupController))
+ordersRouter.post('', accessTokenValidator, createOrderGroupValidator, wrapRequestHandler(createOrderGroupController))
 
 // Get all orders with filtering
 ordersRouter.get('', accessTokenValidator, wrapRequestHandler(getOrdersController))
@@ -32,16 +38,29 @@ ordersRouter.get('', accessTokenValidator, wrapRequestHandler(getOrdersControlle
 ordersRouter.get('/group/:order_group_id', accessTokenValidator, wrapRequestHandler(getOrderGroupDetailController))
 
 // Update individual order (staff only)
-ordersRouter.put('/:order_id', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(updateOrderController))
+ordersRouter.put(
+  '/:order_id',
+  accessTokenValidator,
+  isEmployeeValidator,
+  updateOrderValidator,
+  wrapRequestHandler(updateOrderController)
+)
 
 // Pay orders for a customer or guest (staff only)
-ordersRouter.post('/pay', accessTokenValidator, isEmployeeValidator, wrapRequestHandler(payOrdersController))
+ordersRouter.post(
+  '/pay',
+  accessTokenValidator,
+  isEmployeeValidator,
+  payOrdersValidator,
+  wrapRequestHandler(payOrdersController)
+)
 
 // Update delivery status (for delivery orders, staff only)
 ordersRouter.put(
   '/delivery/:order_group_id',
   accessTokenValidator,
   isEmployeeValidator,
+  updateDeliveryStatusValidator,
   wrapRequestHandler(updateDeliveryStatusController)
 )
 

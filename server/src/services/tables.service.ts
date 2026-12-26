@@ -290,7 +290,19 @@ class TablesService {
         table.reservation?.guest_id?.toString() === account_id
       const isCheckingInOwnReservation =
         table.status === TableStatus.Reserved && payload.status === TableStatus.Occupied && isReservationOwner
-      if (!isCheckingInOwnReservation) {
+
+      let isGuestOccupyingOwnTable = false
+      if (role === Role.Guest && payload.status === TableStatus.Occupied && ObjectId.isValid(account_id)) {
+        const guest = await databaseService.guests.findOne({ _id: new ObjectId(account_id) })
+        if (guest && guest.table_number === number) {
+          if (table.status === TableStatus.Occupied) {
+            return await databaseService.tables.findOne({ number }, { projection: { token: 0 } })
+          }
+          isGuestOccupyingOwnTable = table.status === TableStatus.Available
+        }
+      }
+
+      if (!isCheckingInOwnReservation && !isGuestOccupyingOwnTable) {
         throw new ErrorWithStatus({
           message: TABLES_MESSAGES.YOU_ARE_NOT_ALLOWED_TO_UPDATE_THIS_TABLE_STATUS,
           status: HTTP_STATUS.FORBIDDEN

@@ -39,7 +39,7 @@ export default function OrdersCart() {
 
   // Payment states
   const [isPayDialogOpen, setIsPayDialogOpen] = useState(false)
-  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('cash')
+  const [selectedPaymentMethod, setSelectedPaymentMethod] = useState<string>('banking')
   const [paymentInfo, setPaymentInfo] = useState<{
     payment_id: string
     bank_name: string

@@ -24,7 +24,7 @@ class GPTService {
       const systemPrompt = this.createSystemPrompt(restaurantData)
 
       const completion = await this.openai.chat.completions.create({
-        model: 'gpt-5',
+        model: process.env.OPENAI_MODEL || 'gpt-4o-mini',
         messages: [
           {
             role: 'system',
@@ -83,6 +83,8 @@ class GPTService {
       return {
         dishes: [],
         categories: [],
+        tables: [],
+        promotions: [],
         restaurantInfo: {
           name: 'QRMeal Restaurant',
           address: '123 Đường ABC, Quận 1, TP.HCM',
@@ -116,18 +118,18 @@ class GPTService {
         }
       })
       menuInfo += '\nKHU VỰC BÀN:\n'
-      if (restaurantData.tables.length > 0) {
+      if (restaurantData.tables?.length > 0) {
         restaurantData.tables.forEach((table: any) => {
-          menuInfo += `- Bàn ${table.name}: Sức chứa ${table.capacity} người\n`
+          menuInfo += `- Bàn ${table.number}: Sức chứa ${table.capacity} người\n`
         })
       } else {
         menuInfo += '- Hiện tại chưa có thông tin bàn\n'
       }
 
       menuInfo += '\nKHUYẾN MÃI:\n'
-      if (restaurantData.promotions.length > 0) {
+      if (restaurantData.promotions?.length > 0) {
         restaurantData.promotions.forEach((promotion: any) => {
-          menuInfo += `- ${promotion.title}: ${promotion.description}\n`
+          menuInfo += `- ${promotion.name}: ${promotion.description}\n`
         })
       } else {
         menuInfo += '- Hiện tại chưa có khuyến mãi nào\n'

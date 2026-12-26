@@ -34,7 +34,7 @@ export function EmptyOrders() {
       actionLabel='Đặt hàng ngay'
       onAction={() => {
         // Navigate to menu
-        window.location.href = '/customer/menu'
+        window.location.href = '/customer/order-type'
       }}
     />
   )
@@ -94,7 +94,7 @@ export function EmptyFavorites() {
       actionLabel='Khám phá thực đơn'
       onAction={() => {
         // Navigate to menu
-        window.location.href = '/customer/menu'
+        window.location.href = '/customer/order-type'
       }}
     />
   )
@@ -109,7 +109,7 @@ export function EmptyCart() {
       actionLabel='Xem thực đơn'
       onAction={() => {
         // Navigate to menu
-        window.location.href = '/customer/menu'
+        window.location.href = '/customer/order-type'
       }}
     />
   )

@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { Users, MapPin, CheckCircle, XCircle, AlertCircle } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
@@ -23,28 +23,40 @@ export default function ReservationsPage() {
   const { data: tablesData } = useTableListQuery()
   const cancelReservationMutation = useCancelReservationMutation()
   const updateTableStatusMutation = useUpdateTableStatusMutation()
-  const tables = tablesData?.payload.result || []
-  const tablesReserved = tables.filter((table) => table?.reservation?.customer_id === account?._id)
+  const tables = useMemo(() => tablesData?.payload.result || [], [tablesData])
+  const tablesReserved = useMemo(
+    () => tables.filter((table) => table?.reservation?.customer_id === account?._id),
+    [tables, account?._id]
+  )
+  const checkedInTablesRef = useRef<Set<number>>(new Set())
   const router = useRouter()
   const t = useTranslations('customerReservations')
 
   // Map table status to labels and colors
   const statusConfig = {
-    available: { label: t('available'), color: 'bg-green-500', icon: CheckCircle },
-    occupied: { label: t('inUse'), color: 'bg-red-500', icon: Users },
-    hidden: { label: t('unavailable'), color: 'bg-gray-500', icon: XCircle }
+    [TableStatus.Available]: { label: t('available'), color: 'bg-green-500', icon: CheckCircle },
+    [TableStatus.Occupied]: { label: t('inUse'), color: 'bg-red-500', icon: Users },
+    [TableStatus.Reserved]: { label: t('reserved'), color: 'bg-amber-500', icon: AlertCircle },
+    [TableStatus.Hidden]: { label: t('unavailable'), color: 'bg-gray-500', icon: XCircle }
   }
 
   useEffect(() => {
     tablesReserved.forEach((table) => {
-      if (table.status === TableStatus.Reserved && new Date(table?.reservation?.reservation_time) < new Date()) {
+      if (
+        table.status === TableStatus.Reserved &&
+        table.reservation?.reservation_time &&
+        new Date(table.reservation.reservation_time) < new Date() &&
+        !checkedInTablesRef.current.has(table.number)
+      ) {
+        checkedInTablesRef.current.add(table.number)
         updateTableStatusMutation.mutate({
           id: table.number,
           status: TableStatus.Occupied
         })
       }
     })
-  }, [tablesReserved, updateTableStatusMutation])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tablesReserved])
 
   // Filter tables based on reservation status and time
   const getFilteredReservations = () => {
@@ -144,7 +156,7 @@ export default function ReservationsPage() {
   }
 
   const getStatusInfo = (status: string) => {
-    return statusConfig[status as keyof typeof statusConfig] || statusConfig.available
+    return statusConfig[status as keyof typeof statusConfig] || statusConfig[TableStatus.Available]
   }
 
   const handleCancelReservation = async (tableNumber: number, token?: string) => {

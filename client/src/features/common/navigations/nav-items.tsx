@@ -3,6 +3,7 @@ import { useAppContext } from '@/components/app-provider'
 import { Role } from '@/constants/type'
 import { cn, handleErrorApi } from '@/lib/utils'
 import { useLogoutMutation } from '@/queries/useAuth'
+import { useGuestLogoutMutation } from '@/queries/useGuest'
 import { RoleType } from '@/types/jwt.types'
 import { useRouter } from 'next/navigation'
 import {
@@ -22,6 +23,7 @@ import { useTranslations } from 'next-intl'
 export default function NavItems({ className }: { className?: string }) {
   const { role, setRole, disconnectSocket } = useAppContext()
   const logoutMutation = useLogoutMutation()
+  const guestLogoutMutation = useGuestLogoutMutation()
   const router = useRouter()
   const t = useTranslations('navItems')
   const tCommon = useTranslations('common')
@@ -68,7 +70,7 @@ export default function NavItems({ className }: { className?: string }) {
     },
     {
       titleKey: 'account',
-      href: '/customer/account',
+      href: '/customer/profile',
       role: [Role.Customer]
     },
     {
@@ -94,9 +96,13 @@ export default function NavItems({ className }: { className?: string }) {
   ]
 
   const logout = async () => {
-    if (logoutMutation.isPending) return
+    if (logoutMutation.isPending || guestLogoutMutation.isPending) return
     try {
-      await logoutMutation.mutateAsync()
+      if (role === Role.Guest) {
+        await guestLogoutMutation.mutateAsync()
+      } else {
+        await logoutMutation.mutateAsync()
+      }
       setRole()
       disconnectSocket()
       router.push('/')

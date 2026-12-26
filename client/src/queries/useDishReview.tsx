@@ -18,6 +18,12 @@ export const useAddDishReviewMutation = () => {
       queryClient.invalidateQueries({
         queryKey: ['dishReviews', variables.dish_id]
       })
+      queryClient.invalidateQueries({
+        queryKey: ['dishReviews', 'me']
+      })
+      queryClient.invalidateQueries({
+        queryKey: ['dishReviews', 'all']
+      })
     }
   })
 }
@@ -42,8 +48,7 @@ export const useUpdateDishReviewMutation = () => {
       dishReviewApiRequest.update(id, body),
     onSuccess: () => {
       queryClient.invalidateQueries({
-        queryKey: ['dishReviews'],
-        exact: true
+        queryKey: ['dishReviews']
       })
     }
   })
