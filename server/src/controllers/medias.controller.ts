@@ -3,18 +3,18 @@ import path from 'path'
 import { UPLOAD_IMAGE_DIR } from '~/constants/dir'
 import HTTP_STATUS from '~/constants/httpStatus'
 import { COMMON_MESSAGES } from '~/constants/messages'
+import { uploadBufferToCloudinary } from '~/middlewares/upload.middlewares'
 
 export const uploadImageController = async (req: Request, res: Response) => {
   try {
-    if (!req.file) {
+    if (!req.file || !req.file.buffer) {
       res.status(HTTP_STATUS.BAD_REQUEST).json({
         message: 'No file uploaded'
       })
       return
     }
 
-    // Cloudinary returns additional metadata in the file object
-    const { path: url } = req.file
+    const url = await uploadBufferToCloudinary(req.file.buffer)
 
     res.status(HTTP_STATUS.OK).json({
       message: 'File uploaded successfully',

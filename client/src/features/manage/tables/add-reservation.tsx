@@ -47,7 +47,7 @@ function AddReservationForm({ tableNumber, token }: { tableNumber: number; token
   const [isCustomerMode, setIsCustomerMode] = useState(false)
 
   const form = useForm<CreateGuestBodyType & ReserveTableBodyType>({
-    resolver: zodResolver(CreateGuestBody.merge(ReserveTableBody)),
+    resolver: zodResolver(CreateGuestBody.extend(ReserveTableBody.shape)),
     defaultValues: {
       name: '',
       phone: '',
