@@ -113,10 +113,13 @@ const request = async <Response>(
   // Nếu không truyền baseUrl (hoặc baseUrl = undefined) thì lấy từ envConfig.NEXT_PUBLIC_API_ENDPOINT
   // Nếu truyền baseUrl thì lấy giá trị truyền vào, truyền vào '' thì đồng nghĩa với việc chúng ta gọi API đến Next.js Server
 
+  const defaultApiBase =
+    !isClient && process.env.INTERNAL_API_ENDPOINT
+      ? process.env.INTERNAL_API_ENDPOINT
+      : envConfig.NEXT_PUBLIC_API_ENDPOINT;
+
   const baseUrl =
-    options?.baseUrl === undefined
-      ? envConfig.NEXT_PUBLIC_API_ENDPOINT
-      : options.baseUrl;
+    options?.baseUrl === undefined ? defaultApiBase : options.baseUrl;
 
   const fullUrl = `${baseUrl}/${normalizePath(url)}`;
   const res = await fetch(fullUrl, {

@@ -23,7 +23,9 @@ import Attendance from '~/models/schemas/Attendance.schema'
 import Socket from '~/models/schemas/Socket.schema'
 import { Table } from '~/models/schemas/Table.schema'
 
-const uri = `mongodb+srv://${envConfig.dbUsername}:${envConfig.dbPassword}@qrmealcluster.hnxr3.mongodb.net/?retryWrites=true&w=majority&appName=QRMealCluster`
+const uri =
+  envConfig.mongodbUri ||
+  `mongodb+srv://${encodeURIComponent(envConfig.dbUsername)}:${encodeURIComponent(envConfig.dbPassword)}@qrmealcluster.hnxr3.mongodb.net/?retryWrites=true&w=majority&appName=QRMealCluster`
 // Create a MongoClient with a MongoClientOptions object to set the Stable API version
 
 class DatabaseService {

@@ -17,7 +17,8 @@ export async function verifyStaffSession(
   }
 
   try {
-    const res = await fetch(`${envConfig.NEXT_PUBLIC_API_ENDPOINT}/accounts/me`, {
+    const apiBase = process.env.INTERNAL_API_ENDPOINT || envConfig.NEXT_PUBLIC_API_ENDPOINT
+    const res = await fetch(`${apiBase}/accounts/me`, {
       headers: {
         Authorization: `Bearer ${accessToken}`
       },

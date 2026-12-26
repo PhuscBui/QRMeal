@@ -69,7 +69,27 @@ npm install
    - Create `.env` files in both client and server directories
    - Configure necessary environment variables (see Environment Variables section)
 
-### Running the Application
+### Running with Docker
+
+1. Make sure both `server/.env` and `client/.env` exist (copy from `.env.example` and fill in your values).
+2. Build and start both services:
+
+```bash
+docker compose up --build
+```
+
+- Frontend: `http://localhost:3000`
+- Backend API: `http://localhost:4000` (health check: `/health`)
+- To use Google Cloud Vision image search in Docker, uncomment the `./server/credentials:/app/credentials:ro` volume in `docker-compose.yml` and set `GOOGLE_APPLICATION_CREDENTIALS=/app/credentials/<your-key>.json` in `server/.env`.
+- Note: `NEXT_PUBLIC_API_ENDPOINT` and `NEXT_PUBLIC_URL` are baked into the client bundle at build time; pass them via shell env vars or a root `.env` file when deploying to a non-localhost domain.
+
+To stop containers:
+
+```bash
+docker compose down
+```
+
+### Running the Application (Local)
 
 1. Start the development server:
 
@@ -87,22 +107,33 @@ npm run dev
 
 ## 🔧 Environment Variables
 
-### Client (.env)
+See `client/.env.example` and `server/.env.example` for the complete list of variables.
+
+### Client (`.env`)
 
 ```
-NEXT_PUBLIC_API_URL=http://localhost:5000
-NEXT_PUBLIC_SOCKET_URL=http://localhost:5000
+NEXT_PUBLIC_API_ENDPOINT=http://localhost:4000
+NEXT_PUBLIC_URL=http://localhost:3000
+# INTERNAL_API_ENDPOINT=http://server:4000
+SEPAY_API_TOKEN=your_sepay_api_token
+SEPAY_BASE_URL=https://my.sepay.vn/userapi
 ```
 
-### Server (.env)
+### Server (`.env`)
 
 ```
-PORT=5000
+PORT=4000
+CLIENT_URL=http://localhost:3000
 MONGODB_URI=your_mongodb_uri
-JWT_SECRET=your_jwt_secret
+MONGODB_DATABASE=your_db_name
+PASSWORD_SECRET=your_password_secret
+ACCESS_TOKEN_SECRET=your_access_token_secret
+REFRESH_TOKEN_SECRET=your_refresh_token_secret
 CLOUDINARY_CLOUD_NAME=your_cloud_name
 CLOUDINARY_API_KEY=your_api_key
 CLOUDINARY_API_SECRET=your_api_secret
+SEPAY_API_KEY=your_sepay_webhook_api_key
+OPENAI_API_KEY=your_openai_api_key
 ```
 
 ## 📝 Available Scripts

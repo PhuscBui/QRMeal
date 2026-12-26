@@ -50,6 +50,10 @@ app.use(helmet())
 app.get('/', (req, res) => {
   res.send('Hello World!')
 })
+
+app.get('/health', (req, res) => {
+  res.status(200).json({ status: 'ok', uptime: process.uptime() })
+})
 app.use((req, res, next) => {
   res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin')
   next()
@@ -90,6 +94,21 @@ const bootstrap = async () => {
     console.log(`Server listening at http://localhost:${port}`)
   })
 }
+
+const shutdown = (signal: string) => {
+  console.log(`Received ${signal}, shutting down gracefully...`)
+  httpServer.close(async () => {
+    try {
+      await databaseService.clientInstance.close()
+    } catch (err) {
+      console.error('Error closing MongoDB connection:', err)
+    }
+    process.exit(0)
+  })
+}
+
+process.on('SIGINT', () => shutdown('SIGINT'))
+process.on('SIGTERM', () => shutdown('SIGTERM'))
 
 bootstrap().catch((err) => {
   console.error('Failed to start server:', err)
